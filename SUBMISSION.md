@@ -86,7 +86,7 @@ every version.
 Claude Code built it; a reviewer agent audited it. `docs/AI_AUDIT_LOG.md` lists
 each flaw with its diagnosis. Examples:
 - **ACI clipped quantile.** The agent clipped the ACI quantile at the largest calibration score,
-  silently capping intervals (coverage 0.925). Raising γ didn't help, which exposed the cap.
+  silently capping intervals (coverage 0.925).
   Fixed with the faithful +∞ → abstain.
 - **ACI lock-in (reviewer).** Observations on abstained quotes were rejected,
   so a tier whose α_t fell below 1/(n+1) abstained forever. Infinite intervals now count as covered.
