@@ -1,23 +1,23 @@
 {
   "11_aci_convergence": {
-    "aci_abstain_rate_final_window": 0.0188,
-    "aci_abstain_rate_post_shift": 0.016597,
-    "aci_final_window": 0.9436,
-    "aci_final_window_answered_only": 0.942519,
-    "aci_last_rolling_window": 0.93,
-    "aci_post_shift": 0.945497,
+    "aci_abstain_rate_final_window": 0.0178,
+    "aci_abstain_rate_post_shift": 0.015557,
+    "aci_final_window": 0.9434,
+    "aci_final_window_answered_only": 0.942374,
+    "aci_last_rolling_window": 0.933,
+    "aci_post_shift": 0.945771,
     "aci_pre_shift": 0.949278,
     "final_alpha_t": {
       "T0": 0.0505,
       "T1": 0.0056,
       "T2": 0.00135,
-      "T3": 0.00585
+      "T3": 0.01085
     },
     "pass": true,
-    "static_final_window": 0.8568,
-    "static_last_rolling_window": 0.819,
-    "static_post_shift": 0.867989,
-    "static_pre_shift": 0.945107
+    "static_final_window": 0.8522,
+    "static_last_rolling_window": 0.807,
+    "static_post_shift": 0.865962,
+    "static_pre_shift": 0.944774
   },
   "1_coverage_within_band": {
     "pass": true,

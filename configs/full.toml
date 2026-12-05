@@ -1,7 +1,7 @@
 # Real benchmark profile: Kaggle Benchmark Bond Trade Price Challenge train.csv (not redistributed).
 [data]
 source = "kaggle"
-path = "data/kaggle/train.csv"
+path = "data/kaggle/processed/train.csv"  # made by scripts/prepare_kaggle.py from data/kaggle/raw
 seed = 42
 
 [split]
@@ -9,7 +9,7 @@ fractions = [0.6, 0.2, 0.2]
 seed = 42
 
 [model]
-n_estimators = 600
+n_estimators = 4000  # early stopping picks the size; E4 in EXPERIMENT_LOG.md
 learning_rate = 0.05
 num_leaves = 63
 min_child_samples = 100

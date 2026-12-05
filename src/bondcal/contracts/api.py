@@ -59,13 +59,10 @@ class PriceRequest(_Strict):
 
     @field_validator("history")
     @classmethod
-    def _history_sorted_unique(cls, v: list[HistoryItem]) -> list[HistoryItem]:
-        """Server sorts by seconds_ago; duplicates are rejected (order must be strict)."""
-        hist = sorted(v, key=lambda h: h.seconds_ago)
-        ages = [h.seconds_ago for h in hist]
-        if len(set(ages)) != len(ages):
-            raise ValueError("history must be strictly increasing in seconds_ago (duplicates found)")
-        return hist
+    def _history_sorted(cls, v: list[HistoryItem]) -> list[HistoryItem]:
+        """Server sorts by seconds_ago. Ties are allowed (real tapes print several trades in the
+        same second: 64% of Kaggle rows have one) and keep the client's order (stable sort)."""
+        return sorted(v, key=lambda h: h.seconds_ago)
 
 
 class Interval(BaseModel):

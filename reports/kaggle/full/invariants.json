@@ -1,0 +1,29 @@
+{
+  "1_coverage_within_band": {
+    "pass": true,
+    "violations": []
+  },
+  "2_order": {
+    "pass": true,
+    "violations": 0
+  },
+  "3_positive_finite_or_abstained": {
+    "abstained": 0,
+    "pass": true
+  },
+  "4_no_lookahead": {
+    "hidden_in_features": [],
+    "pass": true,
+    "train_calib_overlap": 0,
+    "train_test_overlap": 0
+  },
+  "5_train_serving_parity": {
+    "max_abs_diff": 0.0,
+    "pass": true,
+    "rows_checked": 198
+  },
+  "7_batch_independence": {
+    "pass": true
+  },
+  "all_pass": true
+}

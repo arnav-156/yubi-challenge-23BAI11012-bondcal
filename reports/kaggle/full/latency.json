@@ -1,0 +1,15 @@
+{
+  "engine_single_request_ms": {
+    "p50": 63.7,
+    "p95": 74.12,
+    "p99": 82.32
+  },
+  "engine_batch_1000_no_shap_ms": 107.9,
+  "trees_per_booster": [
+    526,
+    1253,
+    3394,
+    1144,
+    456
+  ]
+}

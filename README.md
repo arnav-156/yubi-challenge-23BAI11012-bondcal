@@ -14,46 +14,71 @@ tier**. It also returns OOD and abstain flags, and per-prediction attributions.
 
 ```bash
 make run      # build the Docker image, then train → calibrate → evaluate on sample data; exit ≠ 0 if an invariant fails
-make test     # 69 tests: invariant suite (BLUEPRINT §11.2), hypothesis property tests, API/DB/CLI integration
+make test     # 72 tests: invariant suite (BLUEPRINT §11.2), hypothesis property tests, API/DB/CLI integration
 make serve    # API + UI on http://127.0.0.1:8000  (Swagger at /docs)
 ```
 
-## Results (synthetic sample profile, 300 held-out bonds, 12,583 trades)
+## Results on real data (Kaggle Benchmark Bond Trade Price Challenge)
 
-The Kaggle data could not be downloaded in the build environment (it needs an account and
-accepting the rules). All numbers below are on the **seeded synthetic data shipped as code**,
-so they prove that the pipeline and its invariants are correct. They are not real-market evidence.
-To produce the real benchmark, run `bondcal run-all --profile full` after the download described
-in [data/README.md](data/README.md).
+762,296 real US corporate bond trades on 3,735 bonds. The **test set is 747 bonds (134,828
+trades) the model never saw**. Every modelling decision was made on a separate validation split,
+and the test set was read once. Details: [MODEL_EVALUATION.md](MODEL_EVALUATION.md),
+[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md), [DATA_ANALYSIS.md](DATA_ANALYSIS.md),
+[DATASETS.md](DATASETS.md). Raw outputs: [reports/kaggle/full/](reports/kaggle/full/).
 
-**Point accuracy: wMAE (price points, Kaggle's weighted metric), held-out bonds**
+| Tier | Trades | **bondcal wMAE** | Best rule baseline | Lift | Coverage 80% | Coverage 95% | Median 95% width |
+|---|---:|---:|---|---:|---|---|---:|
+| all | 134,828 | **0.699** | 1.120 (last trade) | **+37.6%** | 0.794 [0.788, 0.799] | 0.947 [0.944, 0.950] | 1.81 |
+| T1 (most liquid) | 43,570 | **0.241** | 0.372 (last trade) | +35.3% | 0.795 | 0.948 | 1.11 |
+| T2 | 41,171 | **0.401** | 0.650 (curve + decayed residual) | +38.3% | 0.790 | 0.946 | 1.82 |
+| T3 (least liquid) | 50,087 | **0.724** | 1.145 (curve price) | +36.8% | 0.795 | 0.947 | 2.57 |
+
+- **Coverage CIs** are bond-level bootstraps. Raw LightGBM quantiles covered only 0.767 / 0.936.
+- **Calibration:** Mondrian CQR brings every tier inside its acceptance band.
+- **Failure cases:** the 80% level is 0.6 points under target, long maturities are under-covered
+  (10–20y: 0.778 / 0.937), and OOD-flagged quotes have 2.4× the error. All are documented in
+  MODEL_EVALUATION.md.
+- **Experiments on validation, paired bond-bootstrap test:**
+  - Side-specific history features plus a larger tree budget beat the original pipeline
+    significantly in every tier (wMAE 0.7134 → 0.6997).
+  - Weighted training, bigger trees, stronger regularisation and higher learning rates did not.
+- **Latency on real data:** the accurate model has 3,394 trees in its median booster.
+  - A quote with TreeSHAP takes 64 ms (p50).
+  - `POST /v1/price?explain=false` takes 9.4 ms.
+  - A 1,000-quote batch takes 108 ms.
+
+Reproduce (needs your own Kaggle account with the competition rules accepted):
+```bash
+uvx --from kaggle --with six kaggle auth login
+make kaggle-data        # download train.zip, unzip, clean -> data/kaggle/processed
+make kaggle-run         # train/calibrate/evaluate on the real data -> reports/kaggle/full
+```
+
+## Results on the shipped synthetic data (`make run`, 300 held-out bonds, 12,583 trades)
+
+The Docker path runs on a **seeded synthetic dataset shipped as code**, so that anyone can verify
+the pipeline and its invariants in 3 minutes without a Kaggle account. These numbers test
+correctness; the real-data results are above.
 
 | Tier | n | Model | Last trade | Reference | Ref + last residual | Ref + decayed residual | Lift vs best baseline |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| all | 12,583 | **0.927** | 1.849 | 2.197 | 1.064 | 1.043 | **+11.1%** |
-| T0 (no history) | 300 | **2.006** | 2.197 | 2.197 | 2.197 | 2.197 | +8.7% |
-| T1 (most liquid) | 4,260 | 0.419 | **0.411** | 2.119 | 0.489 | 0.536 | −2.0% |
-| T2 | 4,278 | **0.647** | 0.973 | 1.986 | 0.738 | 0.691 | +6.3% |
-| T3 (least liquid) | 3,745 | **1.052** | 2.531 | 2.318 | 1.218 | 1.196 | +12.0% |
-
-The model loses to "last trade" in T1. When a bond traded minutes ago, the last print already is
-the price. The model wins where it matters most: illiquid bonds and bonds with no history.
+| all | 12,583 | **0.930** | 1.849 | 2.197 | 1.064 | 1.043 | **+10.8%** |
+| T0 (no history) | 300 | **2.004** | 2.197 | 2.197 | 2.197 | 2.197 | +8.8% |
+| T1 (most liquid) | 4,260 | 0.421 | **0.411** | 2.119 | 0.489 | 0.536 | −2.2% |
+| T2 | 4,278 | **0.648** | 0.973 | 1.986 | 0.738 | 0.691 | +6.1% |
+| T3 (least liquid) | 3,745 | **1.057** | 2.531 | 2.318 | 1.218 | 1.196 | +11.6% |
 
 **Interval coverage on held-out bonds (target 0.80 / 0.95)**
 
 | Tier | 80%: raw quantiles → **conformal** | median width | 95%: raw → **conformal** | median width |
 |---|---|---:|---|---:|
-| all | 0.762 → **0.798** | 1.82 | 0.926 → **0.946** | 3.15 |
-| T0 | 0.797 → **0.797** | 5.02 | 0.947 → **0.940** | 9.57 |
-| T1 | 0.757 → **0.790** | 1.05 | 0.941 → **0.944** | 1.98 |
-| T2 | 0.766 → **0.802** | 1.79 | 0.924 → **0.944** | 2.98 |
-| T3 | 0.759 → **0.805** | 3.03 | 0.910 → **0.952** | 4.97 |
+| all | 0.760 → **0.794** | 1.80 | 0.922 → **0.947** | 3.19 |
+| T0 | 0.793 → **0.790** | 5.03 | 0.950 → **0.947** | 9.25 |
+| T1 | 0.753 → **0.782** | 1.06 | 0.939 → **0.944** | 2.07 |
+| T2 | 0.770 → **0.805** | 1.79 | 0.922 → **0.946** | 3.00 |
+| T3 | 0.754 → **0.795** | 2.96 | 0.902 → **0.951** | 5.04 |
 
-Every tier and level falls inside its acceptance band (target − 3σ, target + max(0.03, 3σ)).
-Rows from one bond are correlated, so `metrics.json` also gives a 95% bond-level bootstrap
-interval for every coverage figure (1,000 resamples of whole bonds). For example, all bonds at 95%:
-[0.941, 0.951]; T0, the smallest tier, at 95%: [0.913, 0.967].
-Illiquid bonds get honestly wider intervals: T3 is 2.5× wider than T1 at 95%. Plots:
+Every tier and level falls inside its acceptance band (D17, D35). Plots:
 [calibration curve](reports/calibration_curve.png), [coverage by tier](reports/coverage_by_tier.png),
 [width by tier](reports/width_by_tier.png).
 
@@ -61,27 +86,28 @@ Illiquid bonds get honestly wider intervals: T3 is 2.5× wider than T1 at 95%. P
 
 | 95% interval | before shift | after shift | last 5,000 trades |
 |---|---:|---:|---:|
-| static conformal | 0.945 | 0.868 | 0.857 |
-| adaptive (ACI, γ = 0.005) | 0.949 | **0.945** | **0.944** |
+| static conformal | 0.945 | 0.866 | 0.852 |
+| adaptive (ACI, γ = 0.005) | 0.949 | **0.946** | **0.943** |
 
-ACI abstains on 1.7% of post-shift quotes (1.9% of the last 5,000), where the needed quantile
+ACI abstains on 1.6% of post-shift quotes (1.8% of the last 5,000), where the needed quantile
 exceeds every calibration score. Following Gibbs–Candès, these infinite intervals count as covered.
-Over answered quotes alone, coverage in the last 5,000 is 0.943. Invariant 11 also requires that
-ACI abstains on no more than 10% of the final window, so it cannot pass by abstaining. Plot: [reports/drift.png](reports/drift.png).
+Over answered quotes alone, coverage in the last 5,000 is 0.942. Invariant 11 also requires that
+ACI abstains on no more than 10% of the final window, so it cannot pass by abstaining.
+Plot: [reports/drift.png](reports/drift.png).
 
-**Systems** (i5-11400H, 6 cores / 12 threads, 23.7 GB RAM, Windows 11, Python 3.12.6; [reports/latency.json](reports/latency.json))
+**Systems, synthetic `make run` model (250-tree budget)** (i5-11400H, 6 cores / 12 threads, 23.7 GB RAM, Windows 11, Python 3.12.6; [reports/latency.json](reports/latency.json))
 
 | Metric | Measured | Target |
 |---|---:|---:|
-| Engine, single request incl. TreeSHAP: p50 / p95 / p99 | 7.0 / 10.0 / 12.2 ms | p95 < 10 ms |
-| Engine, 1,000-bond batch (no SHAP) | 92 ms | < 250 ms |
-| HTTP `/v1/price` incl. validation and audit insert: p50 / p95 | 10.7 / 14.4 ms | — |
-| HTTP `/v1/price/batch`, 1,000 items | 222 ms | — |
+| Engine, single request incl. TreeSHAP: p50 / p95 / p99 | 6.6 / 8.6 / 10.8 ms | p95 < 10 ms |
+| Engine, 1,000-bond batch (no SHAP) | 72 ms | < 250 ms |
+| HTTP `/v1/price` incl. validation and audit insert: p50 / p95 | 10.5 / 12.7 ms | — |
+| HTTP `/v1/price/batch`, 1,000 items | 230 ms | — |
 | `bondcal run-all` (native / in Docker) | 16 s / 29 s | — |
 | `make run` from cold, no layer cache (Docker Desktop on Windows) | ≈ 2 min 40 s | ≤ 3 min |
 | Image size | 564 MB | — |
 
-The p95 is at the 10 ms line on this laptop. About 4 ms of every single quote is TreeSHAP.
+About 4 ms of every single quote is TreeSHAP. The real-data model is much larger. Its latency, and the `?explain=false` option, are covered in [MODEL_EVALUATION.md](MODEL_EVALUATION.md).
 
 ## How it works
 
@@ -187,8 +213,9 @@ docs/          BLUEPRINT, ARCHITECTURE, API, DECISIONS, AI_AUDIT_LOG
 
 ## Limitations
 
-- **No real-market numbers yet.** The Kaggle run is a single command, but it was not run here.
-  The Kaggle data is US corporate bonds from 2012, not Indian private placements.
+- **The real data is 2012 US corporate bonds,** not Indian private placements. The method
+  transfers; the numbers do not. The Kaggle rows have no timestamps, so ACI is validated only on
+  the synthetic regime shift.
 - **Marginal coverage only.** Coverage is guaranteed per tier, not per bond. Trades from the same
   bond are correlated, which adds variance to empirical coverage. This is why splits are
   bond-grouped and the bands are binomial.

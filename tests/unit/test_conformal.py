@@ -81,3 +81,13 @@ def test_aci_state_threadsafe_counts():
     for t in threads:
         t.join()
     assert st.n_updates[("T1", 0.8)] == 2000
+
+
+def test_coverage_band_widens_for_clustering_and_calibration_noise():
+    from bondcal.evaluation.metrics import coverage_band
+
+    plain = coverage_band(0.95, 37_000)
+    clustered = coverage_band(0.95, 37_000, se_cluster=0.003)
+    both = coverage_band(0.95, 37_000, se_cluster=0.003, n_cal=50_000)
+    assert both[0] < clustered[0] < plain[0]  # lower edge only ever moves out
+    assert coverage_band(0.95, 37_000, se_cluster=0.0001) == plain  # binomial is the floor

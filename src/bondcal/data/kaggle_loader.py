@@ -13,7 +13,7 @@ def load_kaggle(path: str | Path) -> pd.DataFrame:
     """Read Kaggle train.csv; unknown columns are dropped, numeric columns cast to float."""
     df = pd.read_csv(path)
     df = df[[c for c in CANONICAL_COLS if c in df.columns]].copy()
-    df[ID_COL] = "K-" + df[ID_COL].astype(str)
+    df[ID_COL] = df[ID_COL].astype(str)
     for col in df.columns:
         if col != ID_COL:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype(float)

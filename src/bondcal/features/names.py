@@ -35,6 +35,12 @@ FEATURE_NAMES: list[str] = [
     "hist_frac_sell",
     "last_side",
     "last_log_size",
+    # side-specific history: dealer and customer trades print on different sides of the bid/ask
+    "res_same_type",
+    "log_dt_same_type",
+    "res_last_dealer",
+    "res_last_buy",
+    "res_last_sell",
 ]
 
 FEATURE_INDEX = {name: i for i, name in enumerate(FEATURE_NAMES)}

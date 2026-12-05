@@ -10,10 +10,14 @@ Nothing in this folder is committed except this file.
 Not redistributed (competition licence). To reproduce the real benchmark locally:
 
 ```bash
-kaggle competitions download -c benchmark-bond-trade-price-challenge   # needs a Kaggle account + rules accepted
-unzip benchmark-bond-trade-price-challenge.zip -d data/kaggle
-uv run bondcal run-all --profile full          # reads data/kaggle/train.csv, writes reports/
+uvx --from kaggle --with six kaggle auth login   # your account; accept the competition rules on kaggle.com first
+make kaggle-data   # train.zip -> data/kaggle/raw (read-only) -> data/kaggle/processed/train.csv + manifest.json
+make kaggle-run    # bondcal run-all --profile full -> reports/kaggle/full, artifacts_kaggle/
 ```
+Layout: `data/kaggle/raw/` holds the untouched download and its `SHA256SUMS`;
+`data/kaggle/processed/` holds the cleaned file, `rejects.csv` and `manifest.json`;
+`data/kaggle/experiments/` holds validation predictions from `scripts/experiment.py`.
+See [DATASETS.md](../DATASETS.md) and [DATA_ANALYSIS.md](../DATA_ANALYSIS.md).
 
 ## Canonical row schema
 `bond_id, trade_price*, weight*, current_coupon, time_to_maturity, is_callable, reporting_delay,

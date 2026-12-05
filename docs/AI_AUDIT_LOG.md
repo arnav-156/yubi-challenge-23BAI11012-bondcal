@@ -7,7 +7,7 @@
   core was built. Its findings are listed below.
 - Human role: author of the blueprint, scope decisions, and review of the diffs.
 
-Entries 1–7 and 11–15 were caught by running something: a test, the pipeline, a benchmark, or a
+Entries 1–7 and 11–19 were caught by running something: a test, the pipeline, a benchmark, or a
 browser check. Entries 8–10 were pitfalls spotted while designing the code and fixed before they
 could fail; a test now pins each one.
 
@@ -30,6 +30,10 @@ could fail; a test now pins each one.
 | 13 | UI compare chart | Scaled by half-width; asymmetric intervals overflowed into the labels | Screenshot | Scale by the larger one-sided distance |
 | 14 | Edit tooling | Read UTF-8 files with Windows' default cp1252 and crashed mid-edit | Exception | Explicit `encoding="utf-8"` |
 | 15 | Fixture-dependent test | The merge-flag test assumed T0 < 200 calibration rows; after enlarging the fixture, T0 had exactly 200 | Test failure | The test now forces the merge explicitly via `min_n` |
+| 16 | `contracts/api.py` | Rejected history with tied `seconds_ago` as "invalid" (D30), on the assumption that real tapes have strictly increasing timestamps | Real data: only 36% of Kaggle rows converted into valid API requests | Ties allowed, stable sort; 4,999 of 5,000 rows now convert with exact parity |
+| 17 | `evaluation/metrics.py` | The coverage band assumed independent rows (binomial σ) | Real data: one tier failed by 0.00006 on 37k rows, while the bond bootstrap showed no miscalibration (rows chain within bonds) | D35: cluster plus calibration variance |
+| 18 | Full profile | Adopting the most accurate model would have silently raised single-quote latency from 7 ms to 64 ms (TreeSHAP ∝ trees) | Benchmarking the real-data model after the experiments | Measured the trade-off; `?explain=false`; documented (D36) |
+| 19 | Training | Weighting the loss by the evaluation weights looked like an obvious win for a weighted metric | Validation experiment E1: worse in every tier | Rejected and code reverted |
 
 ## Independent review
 

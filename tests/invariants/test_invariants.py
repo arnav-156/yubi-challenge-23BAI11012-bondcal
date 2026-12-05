@@ -15,7 +15,6 @@ from bondcal.conformal.mondrian import MondrianCalibrator
 from bondcal.contracts.api import PriceRequest
 from bondcal.contracts.rows import HIDDEN_COLS, ID_COL
 from bondcal.errors import ArtifactTampered
-from bondcal.evaluation.metrics import coverage, coverage_band
 from bondcal.evaluation.report import evaluate
 from bondcal.features.builder import build_features
 from bondcal.features.names import FEATURE_NAMES
@@ -32,18 +31,15 @@ def priced(engine, splits):
     return engine.price_frame(splits["test"]), splits["test"]["trade_price"].to_numpy()
 
 
-def test_1_coverage_per_tier_and_level(priced):
-    res, y = priced
-    ok = ~res["abstained"]
-    for lv in (0.8, 0.95):
-        lo, hi = res["bounds"][lv]
-        for t in np.unique(res["tier"]):
-            m = ok & (res["tier"] == t)
-            cov = coverage(y[m], lo[m], hi[m])
-            lo_b, hi_b = coverage_band(lv, int(m.sum()))
-            assert lo_b <= cov <= hi_b, (
-                f"tier T{t} level {lv}: coverage {cov:.3f} not in [{lo_b:.3f}, {hi_b:.3f}]"
-            )
+def test_1_coverage_per_tier_and_level(engine, splits):
+    """Same acceptance band as run-all: binomial or bond-bootstrap variance, plus calibration (D35)."""
+    metrics, _ = evaluate(engine, splits["test"])
+    bad = [
+        f"{r['tier']}@{r['level']}: {r['coverage']} not in {r['band']}"
+        for r in metrics["intervals"]
+        if not r["within_band"]
+    ]
+    assert not bad, bad
 
 
 def test_2_order_for_all_non_abstained(priced):

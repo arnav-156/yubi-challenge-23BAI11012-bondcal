@@ -140,6 +140,6 @@ def test_kaggle_loader_maps_schema(tmp_path, tiny_df):
     raw.to_csv(path, index=False)
     df = load_kaggle(path)
     assert "id" not in df.columns and "some_new_column" not in df.columns
-    assert df["bond_id"].str.startswith("K-").all()
+    assert df["bond_id"].map(type).eq(str).all()
     valid, rejects = validate_frame(df, require_target=True)
     assert len(valid) == 200 and len(rejects) == 0

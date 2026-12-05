@@ -55,18 +55,23 @@ See `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` (deviations).
 10. Garbage input gives a 422, never a 500 (hypothesis).
 11. ACI recovers after a regime shift.
 
-All 69 tests pass.
+All 72 tests pass.
 
 ## 6. Benchmarks
-Synthetic sample, 300 held-out bonds (12,583 trades). Kaggle data was not downloadable here;
-`--profile full` runs the real benchmark.
-- **wMAE:** 0.927 vs 1.043 for the best baseline, **+11.1%**. By tier: T3 +12.0%, T0 +8.7%,
-  T2 +6.3%. In T1 the last trade wins by 2%.
-- **Coverage:** 0.798 / 0.946 after calibration, vs 0.762 / 0.926 for the raw quantiles. Every
-  tier is in band (T3 at 95%: 0.910 → 0.952).
-- **Drift (95%):** after the shift, static coverage falls to 0.857 while ACI holds 0.944.
-- **Speed:** single quote p50 7.0 ms, p95 10.0 ms; 1,000-bond batch 92 ms (engine), 222 ms
-  (HTTP); cold `make run` ≈ 2:40.
+**Real data:** Kaggle bond-trade challenge, 762k US corporate bond trades.
+Test = 747 unseen bonds (134,828 trades), read once.
+- **wMAE:** 0.699 vs 1.120 for the best rule (last trade), **+37.6%**. T1 +35.3%, T2 +38.3%,
+  T3 +36.8%.
+- **Coverage:** 0.794 / 0.947 (raw quantiles 0.767 / 0.936). Every tier is in band. Failure
+  cases: 10–20y maturities (0.778 / 0.937) and OOD-flagged quotes.
+- **Validation experiments** (paired bond bootstrap): side-specific features plus more trees win
+  in every tier; weighted training does not.
+
+**Synthetic** (`make run`): wMAE +10.8% vs best baseline, coverage 0.794 / 0.947. Drift at 95%:
+static 0.852 vs ACI 0.943.
+
+**Speed:** sample model, quote p95 8.6 ms. Real model 64 ms with SHAP, 9 ms with
+`?explain=false`.
 
 Environment: i5-11400H (6C/12T), 23.7 GB RAM, Windows 11, Python 3.12, seed 42; `uv.lock` pins
 every version.
@@ -85,10 +90,9 @@ every version.
 ## 8. AI audit
 Claude Code built it; a reviewer agent audited it. `docs/AI_AUDIT_LOG.md` lists
 each flaw with its diagnosis. Examples:
-- **ACI clipped quantile.** The agent clipped the ACI quantile at the largest calibration score,
-  silently capping intervals (coverage 0.925).
-  Fixed with the faithful +∞ → abstain.
+- **ACI clipped quantile.** Clipping at the largest calibration score silently capped coverage
+  at 0.925. Fixed with the faithful +∞ → abstain.
 - **ACI lock-in (reviewer).** Observations on abstained quotes were rejected,
   so a tier whose α_t fell below 1/(n+1) abstained forever. Infinite intervals now count as covered.
-- **SQLite connections.** A connection per request forced a WAL checkpoint on every close
-  (79 ms). cProfile found it, and a single connection brought it to 11 ms.
+- **Tied timestamps.** The API rejected histories with tied timestamps, which is 64% of real
+  trades. Real data exposed it; ties are now allowed.

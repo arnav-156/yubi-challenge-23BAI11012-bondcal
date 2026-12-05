@@ -1,7 +1,7 @@
 IMAGE ?= bondcal:latest
 PORT ?= 8000
 
-.PHONY: run build test lint fmt serve docker-serve bench install clean
+.PHONY: run build test lint fmt serve docker-serve bench install clean kaggle-data kaggle-run
 
 ## One command for evaluators: build the image, run the full pipeline on sample data.
 ## Reports land in ./reports; the exit code is non-zero if any invariant fails.
@@ -36,6 +36,18 @@ docker-serve: build
 
 bench:
 	uv run python scripts/bench_latency.py
+
+## Real data (needs `uvx --from kaggle --with six kaggle auth login` and the competition rules accepted).
+KAGGLE = uvx --from kaggle --with six kaggle
+kaggle-data:
+	mkdir -p data/kaggle/raw
+	test -f data/kaggle/raw/train.zip || $(KAGGLE) competitions download -c benchmark-bond-trade-price-challenge -f train.zip -p data/kaggle/raw
+	test -f data/kaggle/raw/train.csv || uv run python -m zipfile -e data/kaggle/raw/train.zip data/kaggle/raw
+	uv run python scripts/analyze_kaggle.py
+	uv run python scripts/prepare_kaggle.py
+
+kaggle-run:
+	uv run bondcal run-all --profile full --reports reports/kaggle/full --artifacts artifacts_kaggle
 
 ## Removes generated, untracked state only (artifacts and the local audit DB).
 clean:

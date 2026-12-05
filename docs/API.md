@@ -17,7 +17,7 @@ Interactive OpenAPI is served at `/docs`, and the schema at `/openapi.json`. Con
 |---|---|---|---|
 | GET | `/health` | 200 `{status: "ok"}` | — |
 | GET | `/ready` | 200 `{status: "ready", model_version}` | 503 (model missing or tampered, DB down) |
-| POST | `/v1/price` | 200 PriceResponse | 401, 413, 422, 503 |
+| POST | `/v1/price[?explain=false]` | 200 PriceResponse | 401, 413, 422, 503 |
 | POST | `/v1/price/batch[?explain=true]` | 200 `{results: [{index, ok, result \| error}]}` | 401, 413, 422 |
 | POST | `/v1/observations` | 201 | 404 unknown request_id, 409 duplicate or unpriced (nonfinite/invalid) request, 422 |
 | GET | `/v1/monitoring/coverage` | 200 | 503 |
@@ -49,7 +49,7 @@ Validation (strict types; extra fields are rejected; NaN and inf are rejected):
 | `trade_size`, history `size` | > 0 |
 | `reporting_delay` | ≥ 0 |
 | `trade_type` | one of `customer_buy`, `customer_sell`, `dealer` |
-| `history` | ≤ 10 items, `seconds_ago` ≥ 0. The server sorts the items; duplicate `seconds_ago` → 422 at `loc: ["history"]` |
+| `history` | ≤ 10 items, `seconds_ago` ≥ 0. The server sorts the items; ties are allowed and keep the client's order |
 | `levels` | a subset of {0.8, 0.95} (default: both) |
 
 Response 200:
@@ -79,6 +79,8 @@ Response 200:
 - **Abstained quotes** still return HTTP 200, with `point_price: null`, `intervals: null`,
   `flags.abstained: true` and an `abstain_reason`. The reason is one of `nonfinite_output`,
   `insufficient_calibration` or `invalid_after_postprocess`.
+- **`?explain=false`** skips TreeSHAP (`top_features: []`). TreeSHAP costs about 16 µs per tree:
+  about 4 ms on the 250-tree sample model, and about 59 ms on the real-data model.
 - **`top_features[].value`** is the feature's value; `null` means missing. A missing value can
   carry attribution, for example `res_1` on a bond with no history.
 

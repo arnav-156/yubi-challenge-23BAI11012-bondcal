@@ -1,25 +1,25 @@
 {
   "cpu_count": 12,
-  "model_load_and_verify_ms": 57.1,
+  "model_load_and_verify_ms": 51.7,
   "engine_single_request_ms": {
-    "p50": 6.958,
-    "p95": 9.974,
-    "p99": 12.205
+    "p50": 6.582,
+    "p95": 8.616,
+    "p99": 10.794
   },
-  "engine_batch_1000_requests_ms": 91.6,
-  "engine_batch_1000_requests_with_shap_ms": 1289.8,
-  "engine_frame_1000_rows_no_shap_ms": 46.6,
+  "engine_batch_1000_requests_ms": 71.7,
+  "engine_batch_1000_requests_with_shap_ms": 1331.4,
+  "engine_frame_1000_rows_no_shap_ms": 41.9,
   "http_single_sequential_ms": {
-    "p50": 10.719,
-    "p95": 14.366,
-    "p99": 18.514
+    "p50": 10.485,
+    "p95": 12.677,
+    "p99": 15.341
   },
   "http_concurrency_8_ms": {
-    "p50": 43.085,
-    "p95": 60.672,
-    "p99": 90.157
+    "p50": 48.157,
+    "p95": 100.742,
+    "p99": 121.619
   },
-  "http_concurrency_8_rps": 176.6,
-  "http_batch_1000_ms": 221.6,
+  "http_concurrency_8_rps": 145.9,
+  "http_batch_1000_ms": 230.4,
   "note": "in-process TestClient, no network; HTTP single includes validation, TreeSHAP, SQLite audit"
 }

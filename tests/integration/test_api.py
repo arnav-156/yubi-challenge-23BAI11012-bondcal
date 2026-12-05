@@ -47,7 +47,7 @@ def test_validation_problem_json(make_client):
     c = make_client()
     req = copy.deepcopy(SAMPLE_REQUEST)
     req["bond"]["time_to_maturity"] = 0
-    req["history"][1]["seconds_ago"] = 86400  # duplicate
+    req["history"] = req["history"] * 6  # 12 items > 10
     req["extra"] = 1
     r = c.post("/v1/price", json=req)
     assert r.status_code == 422
@@ -56,6 +56,13 @@ def test_validation_problem_json(make_client):
     assert body["type"] == "https://bondcal/errors/validation" and body["request_id"]
     locs = [tuple(e["loc"]) for e in body["errors"]]
     assert ("bond", "time_to_maturity") in locs and ("extra",) in locs and ("history",) in locs
+
+
+def test_tied_history_timestamps_are_accepted(make_client):
+    tied = copy.deepcopy(SAMPLE_REQUEST)
+    tied["history"][1]["seconds_ago"] = tied["history"][0]["seconds_ago"]
+    r = make_client().post("/v1/price", json=tied)
+    assert r.status_code == 200 and r.json()["point_price"] is not None
 
 
 def test_history_is_sorted_server_side(make_client):
@@ -169,3 +176,13 @@ def test_calibration_abstention_still_feeds_aci(make_client):
     r = c.post("/v1/observations", json={"request_id": q["request_id"], "realized_price": 99.0})
     assert r.status_code == 201 and r.json()["covered"]["0.95"] is True
     assert aci.get("T0", 0.95) > 1e-4
+
+
+def test_price_explain_can_be_skipped(make_client):
+    c = make_client(adaptive=False)
+    full, fast = (
+        c.post("/v1/price", json=SAMPLE_REQUEST).json(),
+        c.post("/v1/price?explain=false", json=SAMPLE_REQUEST).json(),
+    )
+    assert len(full["explanation"]["top_features"]) == 3 and fast["explanation"]["top_features"] == []
+    assert fast["point_price"] == full["point_price"]

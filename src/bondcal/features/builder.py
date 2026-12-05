@@ -95,8 +95,19 @@ def build_features(df: pd.DataFrame, tau: float) -> np.ndarray:
     with np.errstate(divide="ignore", invalid="ignore"):
         put("last_log_size", np.log(sz[:, 0]))
 
+    put("res_same_type", _first_where(res, present & (tt == ttype[:, None])))
+    put("log_dt_same_type", np.log1p(_first_where(dt, present & (tt == ttype[:, None]))))
+    for name, code in (("res_last_dealer", 4), ("res_last_buy", 3), ("res_last_sell", 2)):
+        put(name, _first_where(res, present & (tt == code)))
+
     X[~np.isfinite(X)] = np.nan
     return X.astype(np.float32)
+
+
+def _first_where(a: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Per row, the most recent history value (lowest slot) where mask holds; NaN if none."""
+    idx = mask.argmax(axis=1)
+    return np.where(mask.any(axis=1), a[np.arange(a.shape[0]), idx], np.nan)
 
 
 def fit_tau(df: pd.DataFrame) -> float:

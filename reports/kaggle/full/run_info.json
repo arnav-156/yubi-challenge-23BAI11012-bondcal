@@ -1,0 +1,12 @@
+{
+  "seconds": {
+    "data": 2.18,
+    "train_calibrate": 181.23,
+    "evaluate_and_drift": 28.22,
+    "total": 212.26
+  },
+  "python": "3.12.6",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+  "model_version": "6614ab111a0a"
+}

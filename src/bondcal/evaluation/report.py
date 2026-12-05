@@ -75,6 +75,9 @@ def evaluate(engine: PricingEngine, test: pd.DataFrame) -> tuple[dict[str, Any],
 
     intervals = []
     qs, ref = res["quantiles"], res["reference"]
+    cal = engine.art.calibrator
+    n_cal_of = {label: cal.group_size(t) for t, label in enumerate(TIER_LABELS)}
+    n_cal_of["all"] = int(cal.tier_counts.sum())
     for lv in engine.levels:
         lo, hi = res["bounds"][lv]
         raw_lo, raw_hi = ref + qs[:, LEVEL_PAIRS[lv][0]], ref + qs[:, LEVEL_PAIRS[lv][1]]
@@ -82,7 +85,10 @@ def evaluate(engine: PricingEngine, test: pd.DataFrame) -> tuple[dict[str, Any],
             mm = m & ok
             n = int(mm.sum())
             cov = coverage(y[mm], lo[mm], hi[mm])
-            band = coverage_band(lv, n)
+            ci = bond_bootstrap_ci(test[ID_COL].to_numpy()[mm], (y[mm] >= lo[mm]) & (y[mm] <= hi[mm]))
+            se = (ci[1] - ci[0]) / 3.92 if ci[0] is not None else 0.0
+            n_cal = n_cal_of[g]
+            band = coverage_band(lv, n, se_cluster=se, n_cal=n_cal)
             width = hi[mm] - lo[mm]
             intervals.append(
                 {
@@ -96,9 +102,8 @@ def evaluate(engine: PricingEngine, test: pd.DataFrame) -> tuple[dict[str, Any],
                     "mean_width": r6(width.mean()),
                     "median_width": r6(np.median(width)),
                     "winkler": r6(winkler(y[mm], lo[mm], hi[mm], 1 - lv)),
-                    "coverage_ci95_bond_bootstrap": bond_bootstrap_ci(
-                        test[ID_COL].to_numpy()[mm], (y[mm] >= lo[mm]) & (y[mm] <= hi[mm])
-                    ),
+                    "coverage_ci95_bond_bootstrap": ci,
+                    "n_calibration": n_cal,
                 }
             )
 
@@ -338,7 +343,7 @@ def runtime_invariants(
             reqs.append(PriceRequest.model_validate(row_to_request_dict(row)))
             rows.append(i)
         except ValueError:
-            continue  # e.g. tied history timestamps are valid rows but not valid API requests
+            continue  # rows the API contract cannot express (e.g. a history slot over its limits)
     X_api = build_features(requests_to_frame(reqs), engine.tau)
     X_batch = build_features(sample.iloc[rows], engine.tau)
     diff = np.nanmax(np.abs(X_api.astype(float) - X_batch.astype(float))) if rows else 0.0

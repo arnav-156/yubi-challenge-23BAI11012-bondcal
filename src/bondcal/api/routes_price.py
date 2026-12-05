@@ -67,9 +67,13 @@ def _audit(svc: Services, rows: list[dict[str, Any]]) -> None:
 
 
 @router.post("/price", response_model=PriceResponse)
-def price(req: PriceRequest, svc: Services = Depends(get_ready_services)) -> dict[str, Any]:
+def price(
+    req: PriceRequest,
+    explain: bool = Query(True, description="TreeSHAP top-3 (cost grows with model size; D36)"),
+    svc: Services = Depends(get_ready_services),
+) -> dict[str, Any]:
     t0 = time.perf_counter()
-    body = svc.engine.price_requests([req], svc.alpha_fn())[0]
+    body = svc.engine.price_requests([req], svc.alpha_fn(), explain=explain)[0]
     # single quote: the quote id is the HTTP request id (X-Request-ID); batch items get their own ids
     body, row = _finalize(req, body, (time.perf_counter() - t0) * 1000, request_id_var.get())
     _audit(svc, [row])
