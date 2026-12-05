@@ -36,10 +36,13 @@ def pinball(y: np.ndarray, q_pred: np.ndarray, q: float) -> float:
 
 
 def coverage_band(level: float, n: int) -> tuple[float, float]:
-    """Acceptance band for empirical coverage (BLUEPRINT 1.8): [target - 3 sigma, target + 0.03]."""
+    """Acceptance band for empirical coverage: [target - 3 sigma, target + max(0.03, 3 sigma)].
+
+    BLUEPRINT 1.8 uses a fixed +0.03 upper tolerance; for small tiers (n < ~200 at 80%) that is
+    tighter than binomial noise alone, so the upper side widens to 3 sigma there (decision D17)."""
     a = 1.0 - level
     sigma = math.sqrt(a * (1.0 - a) / max(n, 1))
-    return level - 3.0 * sigma, level + 0.03
+    return max(0.0, level - 3.0 * sigma), min(1.0, level + max(0.03, 3.0 * sigma))
 
 
 def r6(x: float) -> float | None:

@@ -137,4 +137,4 @@ class ObservationRequest(_Strict):
 class ObservationResponse(BaseModel):
     covered: dict[str, bool]
     abs_error: float
-    rolling_coverage: dict[str, dict[str, float]]
+    rolling_coverage: dict[str, dict[str, float | int]]

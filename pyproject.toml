@@ -50,3 +50,4 @@ ignore = ["S101", "S311", "B008"]
 testpaths = ["tests"]
 markers = ["invariant: headline invariant suite (BLUEPRINT 11.2)"]
 addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning", "ignore:Using `httpx`"]
