@@ -20,21 +20,21 @@ class ACIState:
 
     def __init__(self, levels: tuple[float, ...], gamma: float, tiers=("T0", "T1", "T2", "T3")):
         self.gamma = gamma
-        self._lock = threading.Lock()
+        self.lock = threading.RLock()  # re-entrant: callers may hold it across update + persist
         self.alpha = {(t, lv): 1.0 - lv for t in tiers for lv in levels}
         self.n_updates = {k: 0 for k in self.alpha}
 
     def get(self, tier: str, level: float) -> float:
-        with self._lock:
+        with self.lock:
             return self.alpha[(tier, level)]
 
     def set(self, tier: str, level: float, alpha_t: float, n_updates: int) -> None:
-        with self._lock:
+        with self.lock:
             self.alpha[(tier, level)] = alpha_t
             self.n_updates[(tier, level)] = n_updates
 
     def update(self, tier: str, level: float, covered: bool) -> tuple[float, int]:
-        with self._lock:
+        with self.lock:
             key = (tier, level)
             self.alpha[key] = aci_step(self.alpha[key], 1.0 - level, covered, self.gamma)
             self.n_updates[key] += 1

@@ -89,7 +89,7 @@ def test_4c_calib_and_test_bonds_disjoint_from_train(splits):
     tr = set(splits["train"][ID_COL])
     assert not tr & set(splits["calib"][ID_COL])
     assert not tr & set(splits["test"][ID_COL])
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match="overlap"):
         train_and_calibrate(splits["train"], splits["train"].head(50), TINY_PARAMS, 200, {})
 
 
@@ -149,6 +149,13 @@ def test_8_tampered_artifact_refused(artifact_dir, tmp_path, make_client):
     model.write_text(model.read_text().replace("learning_rate", "learning_rate ", 1))
     with pytest.raises(ArtifactTampered):
         load_artifacts(bad)
+    card_only = tmp_path / "card_tampered"
+    shutil.copytree(artifact_dir, card_only)
+    card = json.loads((card_only / "card.json").read_text())
+    card["tau"] *= 2  # changes features without touching any hashed file
+    (card_only / "card.json").write_text(json.dumps(card))
+    with pytest.raises(ArtifactTampered):
+        load_artifacts(card_only)
     c = make_client(art=bad)
     assert c.get("/ready").status_code == 503
     assert c.get("/health").status_code == 200

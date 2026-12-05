@@ -148,3 +148,24 @@ def test_ui_and_docs_served(make_client):
     assert c.get("/").status_code == 200
     assert c.get("/docs").status_code == 200
     assert "/v1/price" in json.dumps(c.get("/openapi.json").json())
+
+
+def test_batch_non_object_items_fail_alone(make_client):
+    r = make_client().post("/v1/price/batch", json={"items": [SAMPLE_REQUEST, None, 5]})
+    assert r.status_code == 200
+    assert [x["ok"] for x in r.json()["results"]] == [True, False, False]
+
+
+def test_calibration_abstention_still_feeds_aci(make_client):
+    """alpha_t below 1/(n+1) -> infinite interval -> abstain. The realised trade must still reach
+    ACI (an infinite interval covers), or the tier would abstain forever."""
+    c = make_client()
+    aci = c.app.state.services.aci
+    t0 = {**SAMPLE_REQUEST, "history": []}
+    aci.set("T0", 0.95, 1e-4, 0)
+    q = c.post("/v1/price", json=t0).json()
+    assert q["liquidity_tier"] == "T0" and q["flags"]["abstain_reason"] == "insufficient_calibration"
+    assert set(q["calibration"]["alpha_t"]) == {"0.8", "0.95"}
+    r = c.post("/v1/observations", json={"request_id": q["request_id"], "realized_price": 99.0})
+    assert r.status_code == 201 and r.json()["covered"]["0.95"] is True
+    assert aci.get("T0", 0.95) > 1e-4

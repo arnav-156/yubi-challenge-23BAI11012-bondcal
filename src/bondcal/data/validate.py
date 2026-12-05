@@ -43,7 +43,7 @@ def validate_frame(df: pd.DataFrame, require_target: bool = False) -> tuple[pd.D
             out[c] = np.nan
     if out[WEIGHT_COL].isna().all():
         out[WEIGHT_COL] = 1.0
-    out[ID_COL] = out[ID_COL].astype(str)
+    out[ID_COL] = out[ID_COL].fillna("").astype(str)  # pandas 3 keeps NaN through astype(str)
     out["reporting_delay"] = out["reporting_delay"].fillna(0.0)
     out["is_callable"] = out["is_callable"].fillna(0)
 

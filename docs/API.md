@@ -19,7 +19,7 @@ Interactive OpenAPI is served at `/docs`, and the schema at `/openapi.json`. Con
 | GET | `/ready` | 200 `{status: "ready", model_version}` | 503 (model missing or tampered, DB down) |
 | POST | `/v1/price` | 200 PriceResponse | 401, 413, 422, 503 |
 | POST | `/v1/price/batch[?explain=true]` | 200 `{results: [{index, ok, result \| error}]}` | 401, 413, 422 |
-| POST | `/v1/observations` | 201 | 404 unknown request_id, 409 duplicate or abstained request, 422 |
+| POST | `/v1/observations` | 201 | 404 unknown request_id, 409 duplicate or unpriced (nonfinite/invalid) request, 422 |
 | GET | `/v1/monitoring/coverage` | 200 | 503 |
 | GET | `/v1/models/current` | 200 model card | 503 |
 | GET | `/v1/models/current/reports/{name}` | 200 image/png | 404 |
@@ -57,7 +57,7 @@ Response 200:
 ```json
 {
   "request_id": "0e39bf7a-…",
-  "model_version": "ea537a2fd1c6",
+  "model_version": "825761126a26",
   "point_price": 98.787761,
   "intervals": [{"level": 0.8, "lower": 98.086998, "upper": 99.375427},
                 {"level": 0.95, "lower": 97.630757, "upper": 99.74449}],
@@ -73,6 +73,9 @@ Response 200:
 }
 ```
 
+- **`calibration.alpha_t`** lists every calibrated level, not only the requested ones. If any
+  level's quantile is infinite (α_t < 1/(n+1)), the whole quote abstains with
+  `insufficient_calibration`.
 - **Abstained quotes** still return HTTP 200, with `point_price: null`, `intervals: null`,
   `flags.abstained: true` and an `abstain_reason`. The reason is one of `nonfinite_output`,
   `insufficient_calibration` or `invalid_after_postprocess`.
@@ -93,7 +96,11 @@ Response 200:
 - Request: `{"request_id": "…", "realized_price": 99.10}`.
 - Response 201:
   `{"covered": {"0.8": true, "0.95": true}, "abs_error": 0.31, "rolling_coverage": {"T1": {"0.8": 0.81, "0.95": 0.952, "n": 412}}}`.
-- The coverage check uses the full-precision bounds stored in the audit log.
+- The coverage check uses the full-precision point and bounds stored in the audit log.
+- A quote that abstained with `insufficient_calibration` still accepts its observation. The audit
+  log keeps its point and its infinite bounds, an infinite interval counts as covered, and ACI
+  α_t climbs back. Without this a tier could stay abstained forever. A quote abstained for
+  `nonfinite_output` or `invalid_after_postprocess` returns 409.
 - When the request's model is still active, it updates ACI α_t for the request's tier, for both
   levels, and persists it.
 - Coverage outside the binomial 3σ band over a full window (`BONDCAL_COVERAGE_WINDOW`, default

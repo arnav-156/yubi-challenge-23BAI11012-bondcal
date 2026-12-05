@@ -31,5 +31,25 @@ could fail; a test now pins each one.
 | 14 | Edit tooling | Read UTF-8 files with Windows' default cp1252 and crashed mid-edit | Exception | Explicit `encoding="utf-8"` |
 | 15 | Fixture-dependent test | The merge-flag test assumed T0 < 200 calibration rows; after enlarging the fixture, T0 had exactly 200 | Test failure | The test now forces the merge explicitly via `min_n` |
 
-## Review findings
-See the "Independent review" section below.
+## Independent review
+
+A separate code-reviewer subagent read `src/` against the blueprint. It reported only and edited
+nothing. It confirmed the conformal maths, the ACI sign, widen-only post-processing, train-only
+fitting of τ, tier cuts and OOD ranges, disjoint splits and parametrised SQL. It reproduced findings
+1, 2, 7 and 8 by running code.
+
+| # | Finding | Verdict | Action |
+|---|---|---|---|
+| R1 | **High.** Once a tier's α_t fell below 1/(n+1), every quote abstained, every observation returned 409, and α_t could never recover. The state was also persisted | Real bug; reproduced | D33. Regression test `test_calibration_abstention_still_feeds_aci` |
+| R2 | `levels: [0.8]` abstains when only the 95% quantile is infinite, and `alpha_t` hid the reason | Design gap | D31: documented, and `alpha_t` now lists every level |
+| R3 | The audit stored a rounded point next to full-precision bounds. When containment pins a bound to the point, the CHECK could fail and drop a whole batch's audit | Real, latent (0 of 7,842 rows) | Full-precision point in the audit row |
+| R4 | The drift study counted static abstentions as misses and ACI abstentions as hits | Real | D34. ACI abstains on 1.9% of the final window; coverage over answered quotes alone is 0.943 |
+| R5 | ACI update and upsert were not atomic across concurrent observations | Real race | One re-entrant lock held across update and persist |
+| R6 | `card.json` (τ, tier cuts, OOD ranges) was not covered by the hash | Real integrity gap | D32. Tamper test extended |
+| R7 | pandas 3 keeps NaN through `astype(str)`, so a missing `bond_id` crashed the split | Real; reproduced | `fillna("")` before the cast |
+| R8 | A batch item that is not a JSON object rejected the whole batch with 422 | Real; reproduced | `items: list[Any]`. Test added |
+| R9 | A tier where every row abstained would crash `run-all` (None in `min`) | Real, latent | Empty groups skipped |
+| R10 | TreeSHAP explains the raw median booster, not the sorted median | Nit | Listed under Limitations |
+| R11 | NaN rows were counted as `crossing_fixed` | Real nit | Only finite rows are flagged |
+| R12 | Runtime invariant 7 compared only the point | Real nit | It now compares the point, every bound, the tier and the abstain reason |
+| R13 | The calibration curve did not mask abstentions; the train/calib overlap guard was an `assert` (stripped by `-O`) | Real nits | Masked; it now raises `ValueError` |

@@ -12,7 +12,7 @@ ABSTAIN_INVALID = "invalid_after_postprocess"
 def sort_quantiles(raw: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Sort quantiles per row (fixes crossing). Returns (sorted, crossing_fixed flag per row)."""
     qs = np.sort(raw, axis=1)
-    return qs, np.any(qs != raw, axis=1)
+    return qs, np.isfinite(raw).all(axis=1) & np.any(qs != raw, axis=1)
 
 
 def contain_and_nest(

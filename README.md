@@ -14,7 +14,7 @@ tier**. It also returns OOD and abstain flags, and per-prediction attributions.
 
 ```bash
 make run      # build the Docker image, then train → calibrate → evaluate on sample data; exit ≠ 0 if an invariant fails
-make test     # 67 tests: invariant suite (BLUEPRINT §11.2), hypothesis property tests, API/DB/CLI integration
+make test     # 69 tests: invariant suite (BLUEPRINT §11.2), hypothesis property tests, API/DB/CLI integration
 make serve    # API + UI on http://127.0.0.1:8000  (Swagger at /docs)
 ```
 
@@ -50,6 +50,9 @@ the price. The model wins where it matters most: illiquid bonds and bonds with n
 | T3 | 0.759 → **0.805** | 3.03 | 0.910 → **0.952** | 4.97 |
 
 Every tier and level falls inside its acceptance band (target − 3σ, target + max(0.03, 3σ)).
+Rows from one bond are correlated, so `metrics.json` also gives a 95% bond-level bootstrap
+interval for every coverage figure (1,000 resamples of whole bonds). For example, all bonds at 95%:
+[0.941, 0.951]; T0, the smallest tier, at 95%: [0.913, 0.967].
 Illiquid bonds get honestly wider intervals: T3 is 2.5× wider than T1 at 95%. Plots:
 [calibration curve](reports/calibration_curve.png), [coverage by tier](reports/coverage_by_tier.png),
 [width by tier](reports/width_by_tier.png).
@@ -61,8 +64,10 @@ Illiquid bonds get honestly wider intervals: T3 is 2.5× wider than T1 at 95%. P
 | static conformal | 0.945 | 0.868 | 0.857 |
 | adaptive (ACI, γ = 0.005) | 0.949 | **0.945** | **0.944** |
 
-ACI abstains on 1.7% of post-shift quotes, where the needed quantile exceeds every calibration
-score. Plot: [reports/drift.png](reports/drift.png).
+ACI abstains on 1.7% of post-shift quotes (1.9% of the last 5,000), where the needed quantile
+exceeds every calibration score. Following Gibbs–Candès, these infinite intervals count as covered.
+Over answered quotes alone, coverage in the last 5,000 is 0.943. Invariant 11 also requires that
+ACI abstains on no more than 10% of the final window, so it cannot pass by abstaining. Plot: [reports/drift.png](reports/drift.png).
 
 **Systems** (i5-11400H, 6 cores / 12 threads, 23.7 GB RAM, Windows 11, Python 3.12.6; [reports/latency.json](reports/latency.json))
 
@@ -190,5 +195,10 @@ docs/          BLUEPRINT, ARCHITECTURE, API, DECISIONS, AI_AUDIT_LOG
 - **ACI needs feedback.** It only adapts when realised trades are posted. The α_t floor (1e-4)
   stops it from creating unbounded intervals. Under a very large shift it abstains, and the
   coverage alert asks for recalibration.
+- **Abstention covers the whole quote.** If any calibrated level's quantile is infinite, the
+  quote abstains, even when only the 80% interval was requested (D31). `alpha_t` reports every
+  level, so the client can see why.
+- **SHAP explains the raw median model.** When quantile crossing is fixed (5% of rows), the
+  served median can come from a different booster than the one TreeSHAP explains.
 - Monotone constraints were not possible: LightGBM refuses them with the quantile objective.
 - There is no credit-event, rating-migration or news modelling.

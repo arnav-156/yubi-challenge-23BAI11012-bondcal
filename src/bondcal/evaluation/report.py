@@ -32,6 +32,7 @@ from bondcal.models.baselines import BASELINES
 from bondcal.models.quantile_gbm import LEVEL_PAIRS, MEDIAN_IDX, QUANTILES
 from bondcal.pricing.engine import PricingEngine, requests_to_frame, row_to_request_dict
 
+MAX_ACI_ABSTAIN = 0.10  # invariant 11 must not pass by abstaining
 CURVE_LEVELS = [round(x, 3) for x in np.arange(0.5, 0.976, 0.025)] + [0.99]
 
 
@@ -58,6 +59,8 @@ def evaluate(engine: PricingEngine, test: pd.DataFrame) -> tuple[dict[str, Any],
     for g, m in groups.items():
         mm = m & ok
         point[g] = {"n": int(mm.sum())}
+        if not mm.any():
+            continue
         for name, p in preds.items():
             point[g][name] = {
                 "wmae": r6(wmae(y[mm], p[mm], w[mm])),
@@ -93,6 +96,9 @@ def evaluate(engine: PricingEngine, test: pd.DataFrame) -> tuple[dict[str, Any],
                     "mean_width": r6(width.mean()),
                     "median_width": r6(np.median(width)),
                     "winkler": r6(winkler(y[mm], lo[mm], hi[mm], 1 - lv)),
+                    "coverage_ci95_bond_bootstrap": bond_bootstrap_ci(
+                        test[ID_COL].to_numpy()[mm], (y[mm] >= lo[mm]) & (y[mm] <= hi[mm])
+                    ),
                 }
             )
 
@@ -115,10 +121,24 @@ def evaluate(engine: PricingEngine, test: pd.DataFrame) -> tuple[dict[str, Any],
     return metrics, {"res": res, "y": y, "X": X}
 
 
+def bond_bootstrap_ci(bonds: np.ndarray, hit: np.ndarray, reps: int = 1000, seed: int = 0) -> list:
+    """95% CI of coverage resampling whole bonds (rows of one bond are correlated, so a row-level
+    binomial interval is too narrow). Multinomial bond counts keep it vectorised."""
+    if hit.size == 0:
+        return [None, None]
+    _, inv = np.unique(bonds, return_inverse=True)
+    hits = np.bincount(inv, weights=hit.astype(float))
+    rows = np.bincount(inv).astype(float)
+    counts = np.random.default_rng(seed).multinomial(rows.size, np.full(rows.size, 1 / rows.size), size=reps)
+    cov = (counts @ hits) / (counts @ rows)
+    return [r6(np.quantile(cov, 0.025)), r6(np.quantile(cov, 0.975))]
+
+
 def calibration_curve(engine: PricingEngine, res: dict, y: np.ndarray) -> dict[str, Any]:
     """Nominal vs empirical coverage for levels 0.5..0.99 from the stored calibration scores
     (base pair q10/q90 up to 0.875, q2.5/q97.5 above). No retraining."""
     cal = engine.art.calibrator
+    ok = ~res["abstained"]
     tiers, qs, ref, point = res["tier"], res["quantiles"], res["reference"], ref_point(res)
     out: dict[str, dict[str, list]] = {g: {"nominal": [], "empirical": []} for g in _groups(tiers)}
     for nominal in CURVE_LEVELS:
@@ -131,7 +151,7 @@ def calibration_curve(engine: PricingEngine, res: dict, y: np.ndarray) -> dict[s
         hi = np.maximum(ref + qs[:, hi_i] + q_hat, point)
         for g, m in _groups(tiers).items():
             out[g]["nominal"].append(nominal)
-            out[g]["empirical"].append(r6(coverage(y[m], lo[m], hi[m])))
+            out[g]["empirical"].append(r6(coverage(y[m & ok], lo[m & ok], hi[m & ok])))
     return out
 
 
@@ -182,10 +202,18 @@ def drift_study(
     train, calib = bond_grouped_split(early, (0.75, 0.25), seed=7)
     engine = train_fn(train, calib)
     res = engine.price_frame(late)
-    y = late[TARGET_COL].to_numpy(dtype=float)
-    cal, tiers, qs, ref = engine.art.calibrator, res["tier"], res["quantiles"], res["reference"]
-    point = ref_point(res)
-    lt = late["ts"].to_numpy() / 86_400.0
+    # Score both methods on the same rows: rows the static engine cannot price (nonfinite/invalid
+    # output) get no interval and no ACI update, as in the API.
+    keep = ~res["abstained"]
+    y = late[TARGET_COL].to_numpy(dtype=float)[keep]
+    cal, tiers, qs, ref = (
+        engine.art.calibrator,
+        res["tier"][keep],
+        res["quantiles"][keep],
+        res["reference"][keep],
+    )
+    point = ref_point(res)[keep]
+    lt = late["ts"].to_numpy()[keep] / 86_400.0
     shift_day = shift_frac * horizon_days
 
     out: dict[str, Any] = {
@@ -198,7 +226,7 @@ def drift_study(
     series_for_plot = {}
     for lv in engine.levels:
         lo_i, hi_i = LEVEL_PAIRS[lv]
-        lo_s, hi_s = res["bounds"][lv]
+        lo_s, hi_s = (b[keep] for b in res["bounds"][lv])
         cov_static = ((y >= lo_s) & (y <= hi_s)).astype(float)
         alpha = {t: 1.0 - lv for t in range(4)}
         cov_aci = np.empty(y.size)
@@ -225,6 +253,10 @@ def drift_study(
             "static_final_window": r6(cov_static[-final_window:].mean()),
             "aci_final_window": r6(cov_aci[-final_window:].mean()),
             "aci_abstain_rate_post_shift": r6(aci_inf[~pre].mean()),
+            # ACI abstentions count as covered (Gibbs-Candes: an infinite interval has err = 0), so
+            # the invariant also caps how often ACI abstains in the final window
+            "aci_abstain_rate_final_window": r6(aci_inf[-final_window:].mean()),
+            "aci_final_window_answered_only": r6(cov_aci[-final_window:][~aci_inf[-final_window:]].mean()),
             "final_alpha_t": {TIER_LABELS[t]: r6(a) for t, a in alpha.items()},
         }
         step = max(1, y.size // 400)
@@ -237,6 +269,7 @@ def drift_study(
             "window": window,
         }
     out["n_stream"] = int(y.size)
+    out["n_static_abstained_dropped"] = int((~keep).sum())
     return {**out, "_series": series_for_plot}
 
 
@@ -316,10 +349,18 @@ def runtime_invariants(
         "rows_checked": len(rows),
     }
 
-    alone = engine.price_frame(sample.iloc[:20])["point"]
     perm = np.random.default_rng(0).permutation(len(sample))
-    in_batch = engine.price_frame(sample.iloc[perm])["point"][np.argsort(perm)][:20]
-    inv["7_batch_independence"] = {"pass": bool(np.array_equal(alone, in_batch, equal_nan=True))}
+    alone, mixed = engine.price_frame(sample.iloc[:20]), engine.price_frame(sample.iloc[perm])
+    back = np.argsort(perm)[:20]
+    same = [np.array_equal(alone["point"], mixed["point"][back], equal_nan=True)]
+    same += [np.array_equal(alone["tier"], mixed["tier"][back])]
+    same += [list(alone["abstain_reason"]) == list(mixed["abstain_reason"][back])]
+    for lv in engine.levels:
+        same += [
+            np.array_equal(a, b[back], equal_nan=True)
+            for a, b in zip(alone["bounds"][lv], mixed["bounds"][lv], strict=True)
+        ]
+    inv["7_batch_independence"] = {"pass": bool(all(same))}
 
     if drift is not None:
         lv = "0.95"
@@ -327,7 +368,8 @@ def runtime_invariants(
         target = float(lv)
         aci_ok = abs(d["aci_final_window"] - target) <= 0.03
         static_lower = d["static_final_window"] < d["aci_final_window"] - 0.01
-        inv["11_aci_convergence"] = {"pass": bool(aci_ok and static_lower), **d}
+        rarely_abstains = d["aci_abstain_rate_final_window"] <= MAX_ACI_ABSTAIN
+        inv["11_aci_convergence"] = {"pass": bool(aci_ok and static_lower and rarely_abstains), **d}
     inv["all_pass"] = all(v["pass"] for v in inv.values() if isinstance(v, dict))
     return inv
 

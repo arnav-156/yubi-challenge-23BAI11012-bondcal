@@ -56,7 +56,8 @@ def train_and_calibrate(
     out_dir: Path | None = None,
 ) -> Artifacts:
     """Fit everything on `train`, calibrate on the disjoint `calib` bonds. Saves if out_dir given."""
-    assert not set(train[ID_COL]) & set(calib[ID_COL]), "calibration bonds overlap training bonds"
+    if set(train[ID_COL]) & set(calib[ID_COL]):
+        raise ValueError("calibration bonds overlap training bonds")
     tau = fit_tau(train)
     X_tr = build_features(train, tau)
     cuts = fit_tier_cuts(X_tr)

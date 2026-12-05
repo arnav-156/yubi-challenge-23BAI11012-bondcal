@@ -18,6 +18,7 @@ from bondcal.errors import ArtifactTampered, ModelNotReady
 from bondcal.models.quantile_gbm import QUANTILES
 
 CARD = "card.json"
+HASHED_CARD_KEYS = ("tau", "tier_cuts", "ood_ranges")  # card fields that change predictions
 CALIB = "calib.npz"
 
 
@@ -61,10 +62,16 @@ def save_artifacts(
         files[name] = sha256_file(out_dir / name)
     _write_npz(out_dir / CALIB, calibrator.to_arrays())
     files[CALIB] = sha256_file(out_dir / CALIB)
-    digest = hashlib.sha256("".join(f"{k}:{v}" for k, v in sorted(files.items())).encode()).hexdigest()
+    digest = artifact_digest(files, card)
     card = {**card, "files": files, "artifact_sha256": digest, "model_version": digest[:12]}
     write_card(out_dir, card)
     return card
+
+
+def artifact_digest(files: dict[str, str], card: dict[str, Any]) -> str:
+    params = json.dumps({k: card[k] for k in HASHED_CARD_KEYS}, sort_keys=True)
+    body = "".join(f"{k}:{v}" for k, v in sorted(files.items())) + params
+    return hashlib.sha256(body.encode()).hexdigest()
 
 
 def write_card(out_dir: Path, card: dict[str, Any]) -> None:
@@ -81,6 +88,9 @@ def load_artifacts(art_dir: Path) -> Artifacts:
         path = art_dir / name
         if not path.exists() or sha256_file(path) != expected:
             raise ArtifactTampered(f"{name} does not match its recorded sha256")
+    digest = artifact_digest(card["files"], card)
+    if digest != card.get("artifact_sha256") or digest[:12] != card.get("model_version"):
+        raise ArtifactTampered("card.json does not match the artifact digest")
     boosters = [
         lgb.Booster(model_str=(art_dir / model_filename(q)).read_text(encoding="utf-8")) for q in QUANTILES
     ]

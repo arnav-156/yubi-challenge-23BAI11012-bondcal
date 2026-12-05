@@ -41,7 +41,7 @@ def observe(obs: ObservationRequest, svc: Services = Depends(get_ready_services)
     req = repo.get_price_request(svc.db, obs.request_id)
     if req is None:
         raise UnknownRequest(f"no price request with id {obs.request_id}")
-    if req["abstained"]:
+    if req["point_price"] is None:  # nonfinite/invalid output: nothing was priced
         raise HTTPException(status_code=409, detail="request was abstained; no interval to evaluate")
     y = obs.realized_price
     covered = {
@@ -52,9 +52,10 @@ def observe(obs: ObservationRequest, svc: Services = Depends(get_ready_services)
     repo.insert_observation(svc.db, obs.request_id, y, covered, abs_error)
 
     if svc.aci is not None and req["model_version"] == svc.engine.version:
-        for lv, cov in covered.items():
-            alpha_t, n = svc.aci.update(req["tier"], lv, cov)
-            repo.upsert_calibration_state(svc.db, req["model_version"], req["tier"], lv, alpha_t, n)
+        with svc.aci.lock:  # update + persist atomically, so concurrent observations save in order
+            for lv, cov in covered.items():
+                alpha_t, n = svc.aci.update(req["tier"], lv, cov)
+                repo.upsert_calibration_state(svc.db, req["model_version"], req["tier"], lv, alpha_t, n)
     rolling = repo.rolling_coverage(svc.db, svc.engine.version, svc.settings.coverage_window)
     _alerts(rolling, svc.settings.coverage_window)
     return {

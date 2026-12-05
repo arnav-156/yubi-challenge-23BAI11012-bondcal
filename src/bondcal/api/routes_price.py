@@ -47,8 +47,7 @@ def _finalize(
         "model_version": body["model_version"],
         "bond_id": req.bond.bond_id,
         "tier": body["liquidity_tier"],
-        "point_price": body["point_price"],
-        **audit,
+        **audit,  # full-precision point_price and bounds
         "ood": int(flags["ood"]),
         "abstained": int(flags["abstained"]),
         "latency_ms": body["latency_ms"],

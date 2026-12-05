@@ -16,7 +16,7 @@ from bondcal.features.tiers import TIER_LABELS, assign_tiers
 from bondcal.models.quantile_gbm import LEVEL_PAIRS, MEDIAN_IDX, predict_quantiles
 from bondcal.pricing.explain import top_contributions
 from bondcal.pricing.ood import ood_features
-from bondcal.pricing.postprocess import contain_and_nest, guard, sort_quantiles
+from bondcal.pricing.postprocess import ABSTAIN_CALIBRATION, contain_and_nest, guard, sort_quantiles
 from bondcal.registry.artifacts import Artifacts
 
 AlphaFn = Callable[[str, float], float]
@@ -96,6 +96,14 @@ class PricingEngine:
         bounds = contain_and_nest(point, bounds)
         reason = guard(point, bounds, np.isfinite(raw).all(axis=1))
         ok = np.array([r is None for r in reason], dtype=bool)
+        # Audit keeps the point and the (possibly infinite) bounds of calibration abstentions, so a
+        # realised trade can still feed ACI: an infinite interval covers (err = 0) and alpha_t climbs
+        # back. Without this a tier whose alpha_t fell below 1/(n+1) would abstain forever.
+        keep = ok | (reason == ABSTAIN_CALIBRATION)
+        audit_point = np.where(keep, point, np.nan)
+        audit_bounds = {
+            lv: (np.where(keep, lo, np.nan), np.where(keep, hi, np.nan)) for lv, (lo, hi) in bounds.items()
+        }
         point = np.where(ok, point, np.nan)
         bounds = {lv: (np.where(ok, lo, np.nan), np.where(ok, hi, np.nan)) for lv, (lo, hi) in bounds.items()}
 
@@ -111,6 +119,8 @@ class PricingEngine:
             "tier_merged": np.array([cal.is_merged(int(t)) for t in tiers], dtype=bool),
             "abstain_reason": reason,
             "abstained": ~ok,
+            "audit_point": audit_point,
+            "audit_bounds": audit_bounds,
             "ood_features": ood_features(X, self.ood_ranges),
         }
         if explain:
@@ -148,7 +158,8 @@ class PricingEngine:
                     "calibration": {
                         "method": "mondrian_cqr",
                         "adaptive": alpha_fn is not None,
-                        "alpha_t": {str(lv): round(float(res["alpha"][lv][i]), 6) for lv in req.levels},
+                        # every calibrated level: any infinite one abstains the whole quote (D31)
+                        "alpha_t": {str(lv): round(float(res["alpha"][lv][i]), 6) for lv in self.levels},
                     },
                     "flags": {
                         "ood": bool(res["ood_features"][i]),
@@ -165,11 +176,14 @@ class PricingEngine:
                         else None,
                         "top_features": res["top_features"][i] if explain else [],
                     },
-                    # full-precision bounds for the audit log (both calibrated levels)
+                    # full-precision point and bounds for the audit log (both calibrated levels)
                     "_audit": {
-                        f"{side}_{round(lv * 100)}": (None if abstained else float(res["bounds"][lv][j][i]))
-                        for lv in self.levels
-                        for j, side in ((0, "lower"), (1, "upper"))
+                        "point_price": _f(res["audit_point"][i]),
+                        **{
+                            f"{side}_{round(lv * 100)}": _f(res["audit_bounds"][lv][j][i])
+                            for lv in self.levels
+                            for j, side in ((0, "lower"), (1, "upper"))
+                        },
                     },
                 }
             )
@@ -178,6 +192,11 @@ class PricingEngine:
 
 def _r(x: float) -> float:
     return round(float(x), 6)
+
+
+def _f(x: float) -> float | None:
+    """NaN -> None (SQL NULL); ±inf kept (SQLite stores it; an infinite bound always covers)."""
+    return None if np.isnan(x) else float(x)
 
 
 def row_to_request_dict(row: pd.Series, levels: Sequence[float] = (0.8, 0.95)) -> dict[str, Any]:

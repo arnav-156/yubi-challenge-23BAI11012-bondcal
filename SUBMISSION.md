@@ -55,7 +55,7 @@ See `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` (deviations).
 10. Garbage input gives a 422, never a 500 (hypothesis).
 11. ACI recovers after a regime shift.
 
-All 67 tests pass.
+All 69 tests pass.
 
 ## 6. Benchmarks
 Synthetic sample, 300 held-out bonds (12,583 trades). Kaggle data was not downloadable here;
@@ -83,12 +83,12 @@ every version.
   and OOD inputs are flagged.
 
 ## 8. AI audit
-Claude Code implemented the project; a reviewer agent audited it. `docs/AI_AUDIT_LOG.md` lists
+Claude Code built it; a reviewer agent audited it. `docs/AI_AUDIT_LOG.md` lists
 each flaw with its diagnosis. Examples:
 - **ACI clipped quantile.** The agent clipped the ACI quantile at the largest calibration score,
   silently capping intervals (coverage 0.925). Raising γ didn't help, which exposed the cap.
   Fixed with the faithful +∞ → abstain.
-- **Monotone constraints.** The agent assumed LightGBM allows monotone constraints with the
-  quantile loss; it doesn't.
+- **ACI lock-in (reviewer).** Observations on abstained quotes were rejected,
+  so a tier whose α_t fell below 1/(n+1) abstained forever. Infinite intervals now count as covered.
 - **SQLite connections.** A connection per request forced a WAL checkpoint on every close
   (79 ms). cProfile found it, and a single connection brought it to 11 ms.

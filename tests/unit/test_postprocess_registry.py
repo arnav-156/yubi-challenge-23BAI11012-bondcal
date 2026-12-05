@@ -12,9 +12,9 @@ from bondcal.registry.artifacts import _write_npz
 
 
 def test_sort_quantiles_flags_crossing():
-    qs, flag = sort_quantiles(np.array([[1, 2, 3, 4, 5], [1, 3, 2, 4, 5]], dtype=float))
-    assert flag.tolist() == [False, True]
-    assert (np.diff(qs, axis=1) >= 0).all()
+    qs, flag = sort_quantiles(np.array([[1, 2, 3, 4, 5], [1, 3, 2, 4, 5], [np.nan, 1, 2, 3, 4]], dtype=float))
+    assert flag.tolist() == [False, True, False]  # a non-finite row abstains; it is not "crossing"
+    assert (np.diff(qs[:2], axis=1) >= 0).all()
 
 
 def test_contain_and_nest_only_widens():

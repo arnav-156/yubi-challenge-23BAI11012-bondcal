@@ -117,7 +117,7 @@ class BatchRequest(BaseModel):
     """Items are validated one by one so that one bad item never fails the batch."""
 
     model_config = ConfigDict(extra="forbid")
-    items: list[dict[str, Any]]
+    items: list[Any]
 
 
 class BatchItem(BaseModel):

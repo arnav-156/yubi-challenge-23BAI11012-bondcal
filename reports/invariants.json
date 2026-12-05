@@ -1,7 +1,9 @@
 {
   "11_aci_convergence": {
+    "aci_abstain_rate_final_window": 0.0188,
     "aci_abstain_rate_post_shift": 0.016597,
     "aci_final_window": 0.9436,
+    "aci_final_window_answered_only": 0.942519,
     "aci_last_rolling_window": 0.93,
     "aci_post_shift": 0.945497,
     "aci_pre_shift": 0.949278,
