@@ -1,0 +1,34 @@
+# Small synthetic profile used by `make run` / Docker (must finish well inside 3 minutes).
+[data]
+source = "synthetic"
+n_bonds = 1500
+n_trades = 60000
+horizon_days = 500
+seed = 42
+
+[split]
+fractions = [0.6, 0.2, 0.2]
+seed = 42
+
+[model]
+n_estimators = 250
+learning_rate = 0.05
+num_leaves = 63
+min_child_samples = 100
+subsample = 0.8
+subsample_freq = 1
+colsample_bytree = 0.8
+reg_lambda = 1.0
+num_threads = 4
+seed = 42
+early_stopping_rounds = 50
+
+[calibration]
+min_n = 200
+
+[drift]
+enabled = true
+n_estimators = 150
+gamma = 0.005
+window = 1000        # rolling window for the plot
+final_window = 5000  # invariant 11 judged on the last 5000 streamed rows

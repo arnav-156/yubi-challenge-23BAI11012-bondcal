@@ -1,0 +1,47 @@
+{
+  "11_aci_convergence": {
+    "aci_abstain_rate_post_shift": 0.016597,
+    "aci_final_window": 0.9436,
+    "aci_last_rolling_window": 0.93,
+    "aci_post_shift": 0.945497,
+    "aci_pre_shift": 0.949278,
+    "final_alpha_t": {
+      "T0": 0.0505,
+      "T1": 0.0056,
+      "T2": 0.00135,
+      "T3": 0.00585
+    },
+    "pass": true,
+    "static_final_window": 0.8568,
+    "static_last_rolling_window": 0.819,
+    "static_post_shift": 0.867989,
+    "static_pre_shift": 0.945107
+  },
+  "1_coverage_within_band": {
+    "pass": true,
+    "violations": []
+  },
+  "2_order": {
+    "pass": true,
+    "violations": 0
+  },
+  "3_positive_finite_or_abstained": {
+    "abstained": 0,
+    "pass": true
+  },
+  "4_no_lookahead": {
+    "hidden_in_features": [],
+    "pass": true,
+    "train_calib_overlap": 0,
+    "train_test_overlap": 0
+  },
+  "5_train_serving_parity": {
+    "max_abs_diff": 0.0,
+    "pass": true,
+    "rows_checked": 200
+  },
+  "7_batch_independence": {
+    "pass": true
+  },
+  "all_pass": true
+}
