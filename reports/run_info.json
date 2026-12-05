@@ -1,9 +1,9 @@
 {
   "seconds": {
-    "data": 0.62,
-    "train_calibrate": 7.8,
-    "evaluate_and_drift": 6.67,
-    "total": 15.77
+    "data": 0.6,
+    "train_calibrate": 5.92,
+    "evaluate_and_drift": 4.07,
+    "total": 11.32
   },
   "python": "3.12.6",
   "platform": "Windows-11-10.0.26300-SP0",
