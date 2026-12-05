@@ -55,7 +55,7 @@ def test_validation_problem_json(make_client):
     body = r.json()
     assert body["type"] == "https://bondcal/errors/validation" and body["request_id"]
     locs = [tuple(e["loc"]) for e in body["errors"]]
-    assert ("bond", "time_to_maturity") in locs and ("extra",) in locs
+    assert ("bond", "time_to_maturity") in locs and ("extra",) in locs and ("history",) in locs
 
 
 def test_history_is_sorted_server_side(make_client):

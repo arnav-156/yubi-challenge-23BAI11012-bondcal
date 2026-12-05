@@ -1,0 +1,311 @@
+{
+ "T1": {
+  "body": {
+   "bond": {
+    "bond_id": "BOND-0329",
+    "current_coupon": 3.375,
+    "time_to_maturity": 6.43,
+    "is_callable": false
+   },
+   "trade": {
+    "trade_size": 318000.0,
+    "trade_type": "customer_buy",
+    "reporting_delay": 58.0
+   },
+   "reference": {
+    "curve_based_price": 95.586
+   },
+   "history": [
+    {
+     "seconds_ago": 88638,
+     "price": 96.58,
+     "size": 113000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 95.314
+    },
+    {
+     "seconds_ago": 93833,
+     "price": 96.751,
+     "size": 130000.0,
+     "trade_type": "customer_buy",
+     "curve_based_price": 95.314
+    },
+    {
+     "seconds_ago": 462982,
+     "price": 96.663,
+     "size": 386000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 96.172
+    },
+    {
+     "seconds_ago": 613020,
+     "price": 97.425,
+     "size": 70000.0,
+     "trade_type": "dealer",
+     "curve_based_price": 96.643
+    },
+    {
+     "seconds_ago": 708291,
+     "price": 97.468,
+     "size": 186000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 96.337
+    },
+    {
+     "seconds_ago": 1385848,
+     "price": 95.686,
+     "size": 127000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 94.936
+    },
+    {
+     "seconds_ago": 1529043,
+     "price": 95.671,
+     "size": 104000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 94.311
+    },
+    {
+     "seconds_ago": 1618651,
+     "price": 95.157,
+     "size": 767000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 94.128
+    },
+    {
+     "seconds_ago": 1703520,
+     "price": 95.085,
+     "size": 765000.0,
+     "trade_type": "customer_buy",
+     "curve_based_price": 93.927
+    },
+    {
+     "seconds_ago": 1794965,
+     "price": 94.962,
+     "size": 78000.0,
+     "trade_type": "customer_buy",
+     "curve_based_price": 94.228
+    }
+   ],
+   "levels": [
+    0.8,
+    0.95
+   ]
+  },
+  "realized": 96.815
+ },
+ "T2": {
+  "body": {
+   "bond": {
+    "bond_id": "BOND-0500",
+    "current_coupon": 9.25,
+    "time_to_maturity": 6.94,
+    "is_callable": false
+   },
+   "trade": {
+    "trade_size": 23000.0,
+    "trade_type": "dealer",
+    "reporting_delay": 86.9
+   },
+   "reference": {
+    "curve_based_price": 123.711
+   },
+   "history": [
+    {
+     "seconds_ago": 300002,
+     "price": 125.112,
+     "size": 267000.0,
+     "trade_type": "dealer",
+     "curve_based_price": 123.484
+    },
+    {
+     "seconds_ago": 706824,
+     "price": 124.403,
+     "size": 12000.0,
+     "trade_type": "dealer",
+     "curve_based_price": 123.793
+    },
+    {
+     "seconds_ago": 1270435,
+     "price": 123.285,
+     "size": 1860000.0,
+     "trade_type": "dealer",
+     "curve_based_price": 122.971
+    },
+    {
+     "seconds_ago": 1537647,
+     "price": 123.498,
+     "size": 340000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 123.145
+    },
+    {
+     "seconds_ago": 1594264,
+     "price": 123.69,
+     "size": 71000.0,
+     "trade_type": "dealer",
+     "curve_based_price": 123.134
+    },
+    {
+     "seconds_ago": 2102255,
+     "price": 133.239,
+     "size": 75000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 131.899
+    },
+    {
+     "seconds_ago": 2436794,
+     "price": 133.154,
+     "size": 174000.0,
+     "trade_type": "customer_buy",
+     "curve_based_price": 131.863
+    },
+    {
+     "seconds_ago": 3444737,
+     "price": 132.656,
+     "size": 148000.0,
+     "trade_type": "dealer",
+     "curve_based_price": 131.939
+    },
+    {
+     "seconds_ago": 3552997,
+     "price": 132.592,
+     "size": 148000.0,
+     "trade_type": "dealer",
+     "curve_based_price": 132.095
+    },
+    {
+     "seconds_ago": 3872859,
+     "price": 132.896,
+     "size": 305000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 131.937
+    }
+   ],
+   "levels": [
+    0.8,
+    0.95
+   ]
+  },
+  "realized": 125.712
+ },
+ "T3": {
+  "body": {
+   "bond": {
+    "bond_id": "BOND-1018",
+    "current_coupon": 4.625,
+    "time_to_maturity": 10.06,
+    "is_callable": false
+   },
+   "trade": {
+    "trade_size": 557000.0,
+    "trade_type": "customer_buy",
+    "reporting_delay": 164.2
+   },
+   "reference": {
+    "curve_based_price": 98.432
+   },
+   "history": [
+    {
+     "seconds_ago": 931053,
+     "price": 96.317,
+     "size": 260000.0,
+     "trade_type": "customer_buy",
+     "curve_based_price": 100.227
+    },
+    {
+     "seconds_ago": 949643,
+     "price": 96.003,
+     "size": 1464000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 100.224
+    },
+    {
+     "seconds_ago": 949899,
+     "price": 96.168,
+     "size": 211000.0,
+     "trade_type": "dealer",
+     "curve_based_price": 100.224
+    },
+    {
+     "seconds_ago": 1074909,
+     "price": 96.76,
+     "size": 390000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 100.424
+    },
+    {
+     "seconds_ago": 1192581,
+     "price": 97.533,
+     "size": 316000.0,
+     "trade_type": "customer_buy",
+     "curve_based_price": 100.771
+    },
+    {
+     "seconds_ago": 1351418,
+     "price": 97.146,
+     "size": 242000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 100.347
+    },
+    {
+     "seconds_ago": 1675752,
+     "price": 97.018,
+     "size": 10000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 99.896
+    },
+    {
+     "seconds_ago": 2244617,
+     "price": 96.847,
+     "size": 394000.0,
+     "trade_type": "dealer",
+     "curve_based_price": 99.866
+    },
+    {
+     "seconds_ago": 2374420,
+     "price": 96.781,
+     "size": 800000.0,
+     "trade_type": "dealer",
+     "curve_based_price": 98.884
+    },
+    {
+     "seconds_ago": 2890696,
+     "price": 97.023,
+     "size": 77000.0,
+     "trade_type": "customer_sell",
+     "curve_based_price": 99.185
+    }
+   ],
+   "levels": [
+    0.8,
+    0.95
+   ]
+  },
+  "realized": 96.166
+ },
+ "T0": {
+  "body": {
+   "bond": {
+    "bond_id": "BOND-1468",
+    "current_coupon": 1.25,
+    "time_to_maturity": 4.58,
+    "is_callable": true
+   },
+   "trade": {
+    "trade_size": 1149000.0,
+    "trade_type": "dealer",
+    "reporting_delay": 86.8
+   },
+   "reference": {
+    "curve_based_price": 74.316
+   },
+   "history": [],
+   "levels": [
+    0.8,
+    0.95
+   ]
+  },
+  "realized": 74.357
+ }
+}

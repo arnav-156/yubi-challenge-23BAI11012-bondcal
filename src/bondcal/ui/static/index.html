@@ -1,1 +1,95 @@
-<!doctype html><title>bondcal</title>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>bondcal · illiquid bond pricing with calibrated intervals</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">bondcal <span class="sub">fair value + calibrated uncertainty for bonds that rarely trade</span></div>
+  <div id="status" class="status">checking…</div>
+</header>
+
+<main>
+  <section class="card" id="form-card">
+    <h2>Price a bond</h2>
+    <div class="presets" role="group" aria-label="Presets">
+      <span class="label">Presets (held-out bonds):</span>
+      <button type="button" data-preset="T1">Liquid · T1</button>
+      <button type="button" data-preset="T2">Moderate · T2</button>
+      <button type="button" data-preset="T3">Illiquid · T3</button>
+      <button type="button" data-preset="T0">No history · T0</button>
+    </div>
+    <form id="price-form" autocomplete="off">
+      <fieldset>
+        <legend>Bond</legend>
+        <label>Bond id <input name="bond_id" maxlength="64"></label>
+        <label>Coupon % <input name="current_coupon" type="number" step="any" min="0" max="30" required></label>
+        <label>Years to maturity <input name="time_to_maturity" type="number" step="any" min="0.0001" max="100" required></label>
+        <label class="check"><input name="is_callable" type="checkbox"> Callable</label>
+      </fieldset>
+      <fieldset>
+        <legend>Trade &amp; reference</legend>
+        <label>Size <input name="trade_size" type="number" step="any" min="0" required></label>
+        <label>Type
+          <select name="trade_type">
+            <option value="customer_buy">customer buy</option>
+            <option value="customer_sell">customer sell</option>
+            <option value="dealer">dealer-to-dealer</option>
+          </select>
+        </label>
+        <label>Reporting delay (s) <input name="reporting_delay" type="number" step="any" min="0" value="0"></label>
+        <label>Reference (curve) price <input name="curve_based_price" type="number" step="any" min="0" max="300" required></label>
+      </fieldset>
+      <fieldset class="wide">
+        <legend>Recent trades (JSON, up to 10; seconds_ago, price, size, trade_type, curve_based_price)</legend>
+        <textarea name="history" rows="6" spellcheck="false">[]</textarea>
+      </fieldset>
+      <div class="row">
+        <label class="key">API key (only if the server sets one) <input name="api_key" type="password"></label>
+        <button type="submit" class="primary">Price</button>
+      </div>
+    </form>
+    <div id="error" class="error" role="alert" hidden></div>
+  </section>
+
+  <section class="card" id="result-card">
+    <h2>Quote</h2>
+    <div id="result" class="muted">Pick a preset or fill the form, then press <b>Price</b>.</div>
+    <div id="observe" hidden>
+      <h3>Feed back the realised trade</h3>
+      <p class="muted small">Posting the actual trade price updates live coverage and the adaptive α<sub>t</sub> for this tier.</p>
+      <div class="row">
+        <label>Realised price <input id="realized" type="number" step="any" min="0" max="300"></label>
+        <button type="button" id="observe-btn">Record observation</button>
+      </div>
+      <div id="observe-result" class="small"></div>
+    </div>
+  </section>
+
+  <section class="card" id="compare-card">
+    <h2>Recent quotes on a common scale</h2>
+    <p class="muted small">Bars are centred on each point price; same horizontal scale, so wider = less certain.</p>
+    <div id="compare" class="muted small">No quotes yet.</div>
+  </section>
+
+  <section class="card" id="model-card">
+    <h2>Model card</h2>
+    <div id="model" class="muted small">Loading…</div>
+  </section>
+
+  <section class="card wide-card" id="reports-card">
+    <h2>Evaluation (held-out bonds)</h2>
+    <div class="reports">
+      <figure><img src="/v1/models/current/reports/calibration_curve.png" alt="Calibration curve: nominal vs empirical coverage" loading="lazy"><figcaption>Calibration curve: on the diagonal = honest intervals.</figcaption></figure>
+      <figure><img src="/v1/models/current/reports/coverage_by_tier.png" alt="Coverage by liquidity tier, raw quantiles vs conformal" loading="lazy"><figcaption>Coverage by tier: raw quantiles vs Mondrian CQR.</figcaption></figure>
+      <figure><img src="/v1/models/current/reports/drift.png" alt="Rolling coverage under a volatility regime shift, static vs ACI" loading="lazy"><figcaption>Regime shift: static conformal drops, ACI recovers.</figcaption></figure>
+    </div>
+  </section>
+</main>
+<footer class="muted small">API docs at <a href="/docs">/docs</a> · Synthetic presets; real-data numbers in the README.</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

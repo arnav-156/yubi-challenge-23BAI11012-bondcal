@@ -16,3 +16,4 @@ reports/rejects.csv
 dist/
 build/
 *.egg-info/
+.claude/

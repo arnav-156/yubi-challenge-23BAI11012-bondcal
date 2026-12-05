@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from bondcal.contracts.rows import N_HIST
 
@@ -57,14 +57,15 @@ class PriceRequest(_Strict):
             raise ValueError(f"levels must be a subset of {list(SUPPORTED_LEVELS)}")
         return sorted(set(v))
 
-    @model_validator(mode="after")
-    def _history_sorted_unique(self) -> PriceRequest:
-        hist = sorted(self.history, key=lambda h: h.seconds_ago)
+    @field_validator("history")
+    @classmethod
+    def _history_sorted_unique(cls, v: list[HistoryItem]) -> list[HistoryItem]:
+        """Server sorts by seconds_ago; duplicates are rejected (order must be strict)."""
+        hist = sorted(v, key=lambda h: h.seconds_ago)
         ages = [h.seconds_ago for h in hist]
         if len(set(ages)) != len(ages):
             raise ValueError("history must be strictly increasing in seconds_ago (duplicates found)")
-        self.history = hist
-        return self
+        return hist
 
 
 class Interval(BaseModel):
@@ -91,6 +92,7 @@ class Flags(BaseModel):
 class Contribution(BaseModel):
     name: str
     contribution: float
+    value: float | None = None  # feature value; None = missing (missingness can carry attribution)
 
 
 class Explanation(BaseModel):
