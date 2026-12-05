@@ -1,7 +1,7 @@
 # Submission: Problem 2, Illiquid Asset Valuation & Uncertainty Calibration
 
 **Candidate:** Arnav (23BAI11012) · **Repo:** https://github.com/arnav-156/yubi-challenge-23BAI11012-bondcal
-**Commit:** `b586313859b8` (code and results; CI green) · **Run:** `make run` (exit ≠ 0 if an invariant fails) · `make test`
+**Commit:** `969eca73a33a` (code and results; CI green) · **Run:** `make run` (exit ≠ 0 if an invariant fails) · `make test`
 
 ## 1. Problem
 Most Indian corporate bonds rarely trade, yet platforms must quote them and say how far to
