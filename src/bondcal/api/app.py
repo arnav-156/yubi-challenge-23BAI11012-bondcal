@@ -57,6 +57,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.services = load_services(settings)
         yield
+        if app.state.services.db is not None:
+            app.state.services.db.close()
 
     app = FastAPI(
         title="bondcal",

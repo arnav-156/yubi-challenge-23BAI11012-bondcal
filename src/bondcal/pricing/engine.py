@@ -118,13 +118,13 @@ class PricingEngine:
         return out
 
     def price_requests(
-        self, reqs: Sequence[PriceRequest], alpha_fn: AlphaFn | None = None
+        self, reqs: Sequence[PriceRequest], alpha_fn: AlphaFn | None = None, explain: bool = True
     ) -> list[dict[str, Any]]:
         """Price validated requests; one vectorised pass. Returns PriceResponse bodies without
-        request_id / latency_ms (added by the caller)."""
+        request_id / latency_ms (added by the caller). explain=False skips TreeSHAP (~4 ms/row)."""
         if not reqs:
             return []
-        res = self.price_frame(requests_to_frame(reqs), alpha_fn=alpha_fn, explain=True)
+        res = self.price_frame(requests_to_frame(reqs), alpha_fn=alpha_fn, explain=explain)
         out = []
         for i, req in enumerate(reqs):
             tier = TIER_LABELS[int(res["tier"][i])]
@@ -163,7 +163,7 @@ class PricingEngine:
                         "predicted_residual": _r(res["residual"][i])
                         if np.isfinite(res["residual"][i])
                         else None,
-                        "top_features": res["top_features"][i],
+                        "top_features": res["top_features"][i] if explain else [],
                     },
                     # full-precision bounds for the audit log (both calibrated levels)
                     "_audit": {

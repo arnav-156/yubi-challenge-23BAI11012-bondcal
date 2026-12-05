@@ -35,6 +35,11 @@ def register_model(db: Database, card: dict[str, Any], artifact_path: str) -> No
 
 
 def insert_price_request(db: Database, row: dict[str, Any]) -> None:
+    insert_price_requests(db, [row])
+
+
+def insert_price_requests(db: Database, rows: list[dict[str, Any]]) -> None:
+    """Insert audit rows in a single transaction."""
     cols = (
         "id",
         "created_at",
@@ -52,9 +57,9 @@ def insert_price_request(db: Database, row: dict[str, Any]) -> None:
         "input_json",
     )
     with db.connect() as conn:
-        conn.execute(
+        conn.executemany(
             f"INSERT INTO price_requests ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",  # noqa: S608
-            tuple(row[c] for c in cols),
+            [tuple(row[c] for c in cols) for row in rows],
         )
 
 

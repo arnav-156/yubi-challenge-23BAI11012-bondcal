@@ -80,5 +80,7 @@ def train_quantile_models(
 
 
 def predict_quantiles(boosters: list[lgb.Booster], X: np.ndarray) -> np.ndarray:
-    """Raw (unsorted) residual quantiles, shape (n, len(QUANTILES))."""
-    return np.column_stack([b.predict(X, num_threads=1) for b in boosters]).astype(float)
+    """Raw (unsorted) residual quantiles, shape (n, len(QUANTILES)). Thread count does not change
+    predictions; one thread is fastest for small inputs (API), four for frames."""
+    threads = 1 if len(X) < 64 else 4
+    return np.column_stack([b.predict(X, num_threads=threads) for b in boosters]).astype(float)

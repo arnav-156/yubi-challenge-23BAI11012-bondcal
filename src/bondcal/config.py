@@ -8,8 +8,11 @@ from typing import Any
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-CONFIG_DIR = REPO_ROOT / "configs"
+
+def _config_dir() -> Path:
+    """configs/ in the working directory (Docker, repo root), else next to the source tree."""
+    cwd = Path.cwd() / "configs"
+    return cwd if cwd.is_dir() else Path(__file__).resolve().parents[2] / "configs"
 
 
 class Settings(BaseSettings):
@@ -33,6 +36,6 @@ def load_profile(name_or_path: str) -> dict[str, Any]:
     """Load a pipeline profile by name (configs/<name>.toml) or by explicit path."""
     path = Path(name_or_path)
     if not path.suffix:
-        path = CONFIG_DIR / f"{name_or_path}.toml"
+        path = _config_dir() / f"{name_or_path}.toml"
     with path.open("rb") as fh:
         return tomllib.load(fh)

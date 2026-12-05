@@ -1,0 +1,16 @@
+.git
+.venv
+.claude
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.hypothesis
+artifacts
+reports
+data
+tests
+docs
+scripts
+*.db
+*.db-*
+.env

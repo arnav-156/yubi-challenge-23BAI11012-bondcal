@@ -127,3 +127,19 @@ def test_bond_grouped_split_disjoint_and_deterministic(tiny_df):
     assert not (ids[0] & ids[1]) and not (ids[0] & ids[2]) and not (ids[1] & ids[2])
     assert sum(len(p) for p in a) == len(tiny_df)
     assert all(x.equals(y) for x, y in zip(a, b, strict=True))
+
+
+def test_kaggle_loader_maps_schema(tmp_path, tiny_df):
+    from bondcal.data.kaggle_loader import load_kaggle
+
+    raw = tiny_df.drop(columns=["ts", "fair_price"]).head(200).copy()
+    raw.insert(0, "id", range(len(raw)))
+    raw["bond_id"] = raw["bond_id"].str.slice(5).astype(int)  # Kaggle bond_id is numeric
+    raw["some_new_column"] = "x"
+    path = tmp_path / "train.csv"
+    raw.to_csv(path, index=False)
+    df = load_kaggle(path)
+    assert "id" not in df.columns and "some_new_column" not in df.columns
+    assert df["bond_id"].str.startswith("K-").all()
+    valid, rejects = validate_frame(df, require_target=True)
+    assert len(valid) == 200 and len(rejects) == 0
