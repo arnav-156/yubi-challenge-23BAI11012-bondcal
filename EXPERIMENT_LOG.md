@@ -34,7 +34,9 @@ T3 1.1578).
 | E7 | E4 at learning rate 0.1 | 0.7034 | 0.2308 | 0.3853 | 0.7452 | 0.798 / 0.949 | 0.919 / 1.674 | 0.0880 | 1184 | 77 |
 | E8 | E4 at learning rate 0.2 | 0.7093 | 0.2338 | 0.3883 | 0.7515 | 0.799 / 0.950 | 0.936 / 1.685 | 0.0890 | 740 | 51 |
 | **E9** | **E4 + fixed-income features** (curve yield, modified duration, spread-space residuals in bp, reference volatility; 43 features) and normalized CQR | **0.6959** | **0.2284** | **0.3766** | **0.7379** | 0.798 / 0.947 | 0.938 / 1.667 | **0.0866** | 2722 | 159 |
-| **E10** | **E9 + OOD calibration cell** (the final configuration) | **0.6959** | **0.2284** | **0.3766** | **0.7379** | 0.798 / 0.947 | 0.938 / 1.666 | **0.0866** | 2722 | 141 |
+| E10 | E9 + OOD calibration cell | 0.6959 | 0.2284 | 0.3766 | 0.7379 | 0.798 / 0.947 | 0.938 / 1.666 | 0.0866 | 2722 | 141 |
+| E11 | E10 with `reporting_delay` held at 0 (feature-availability audit) | 0.7056 | 0.2381 | 0.3889 | 0.7473 | 0.801 / 0.949 | 0.962 / 1.725 | 0.0890 | 2386 | 122 |
+| **E12** | **E10 + tier × width-decile calibration cells (D42)** (the final configuration; same boosters, so point metrics equal E10) | **0.6959** | **0.2284** | **0.3766** | **0.7379** | 0.798 / 0.948 | — | **0.0866** | 2722 | — |
 
 ## Paired comparisons (Δ wMAE = candidate − base, 95% bond-bootstrap interval)
 
@@ -52,6 +54,7 @@ T3 1.1578).
 | E9 → LightGBM on a spread-space target (residual / DV01) | [+0.0013, +0.0141] | [+0.0011, +0.0058] | [+0.0028, +0.0074] | [+0.0004, +0.0150] | Worse everywhere. Rejected |
 | E9 → XGBoost median (same features, early stopping) | [−0.0009, +0.0057] | [+0.0006, +0.0033] | [+0.0004, +0.0025] | [−0.0013, +0.0062] | Worse in T1/T2. Rejected |
 | E9 → CatBoost median | [−0.0014, +0.0076] | [+0.0049, +0.0080] | [+0.0001, +0.0037] | [−0.0017, +0.0081] | Worse in T1/T2. Rejected |
+| E10 → E11 (`reporting_delay` = 0) | [+0.0065, +0.0131] | [+0.0076, +0.0118] | [+0.0091, +0.0149] | [+0.0060, +0.0127] | Worse everywhere: the feature stays (D43) |
 | E9 → mean of LightGBM + XGBoost + CatBoost | [−0.0045, −0.0001] | [−0.0015, +0.0001] | [−0.0024, −0.0008] | [−0.0050, +0.0000] | Better by 0.3%, for two new dependencies and ~3× scoring and SHAP cost. Rejected on cost |
 
 ## What each experiment taught
@@ -94,10 +97,35 @@ callable, curve move, history dispersion, within-bond time third; slices ≥ 1,0
   with MAE 0.14 / 0.46 / 0.95 and 80% coverage 0.795 / 0.802 / 0.811. The grade tells the user
   how well supported a price is, while the intervals stay valid in every grade.
 
+### Round 2: narrow-quote under-coverage (E10 boosters, `scripts/uq_round2.py`)
+After D38, the narrowest raw-width decile was under-covered at 80% on validation (0.737), and on
+test so were short maturities and strong-grade quotes. Same protocol as above, rebuilt on the
+E10 dev model (`reports/kaggle/uq_round2.json`). "Narrowest decile" is the 80% coverage gap in the
+narrowest raw-width decile.
+
+| Variant | Coverage 80 / 95 | Interval score 80 / 95 | Conditional error 80 / 95 | Narrowest decile (80%) | Δ interval score vs V1, 80 / 95 (95% CI) |
+|---|---|---|---|---|---|
+| V1 normalized, tier + OOD cells (E10) | 0.798 / 0.948 | 1.788 / 2.909 | 0.0092 / 0.0045 | −0.063 | — |
+| V2 scale = width^0.5 | 0.798 / 0.947 | 1.788 / 2.913 | 0.0084 / 0.0047 | −0.032 | [−0.0006, +0.0012] / **worse** [+0.0018, +0.0072] |
+| V3 scale = width^0.75 | 0.798 / 0.947 | 1.788 / 2.911 | 0.0084 / 0.0046 | −0.048 | [−0.0005, +0.0004] / **worse** [+0.0005, +0.0033] |
+| V4 additive, tier + OOD cells | 0.797 / 0.948 | 1.789 / 2.920 | 0.0096 / 0.0057 | — | [−0.0001, +0.0032] / **worse** [+0.0065, +0.0174] |
+| V5 cells × width tercile | 0.798 / 0.948 | 1.788 / 2.906 | 0.0093 / 0.0049 | −0.058 | [−0.0004, +0.0002] / [−0.0078, +0.0008] |
+| V7 width-decile cells + OOD (no tiers) | 0.799 / 0.948 | 1.788 / 2.910 | 0.0079 / 0.0042 | −0.027 | [−0.0003, +0.0004] / [−0.0043, +0.0054]; per-tier coverage drifts (T2 +0.005, T3 −0.006 at 80%) |
+| **V8 tier × width decile + OOD (adopted, D42)** | 0.798 / 0.948 | 1.788 / 2.909 | **0.0076 / 0.0043** | **−0.027** | [−0.0001, +0.0006] / [−0.0053, +0.0045] |
+| V9 additive width-decile cells | 0.798 / 0.948 | 1.789 / 2.916 | 0.0077 / 0.0042 | −0.030 | **worse** [+0.0006, +0.0024] / **worse** [+0.0016, +0.0127] |
+
+- V8 conditions on something known at prediction time, so the guarantee holds per cell. It
+  halves the narrow-quote miss and keeps per-tier coverage (T1 / T2 / T3 at 80%: 0.794 / 0.800 /
+  0.801). About 2.7 points of under-coverage remain in the narrowest decile: the raw width is
+  only a proxy for difficulty there.
+- The integrated version (`fit_calibrator`) reproduces V8 on validation exactly (coverage 0.7979
+  / 0.9480, interval score 1.7882 / 2.9087).
+
 ## Adopted
 - **E4:** side-specific features and `n_estimators = 4000` in `configs/full.toml`.
 - **E9/E10:** fixed-income features (43 in total), normalized CQR (D38), the evidence grade
-  (D39) and the OOD calibration cell (D41). The synthetic `sample` profile keeps its 250-tree
+  (D39) and the OOD calibration cell (D41).
+- **E12:** tier × width-decile calibration cells (D42). The synthetic `sample` profile keeps its 250-tree
   budget for the 3-minute Docker run.
 - Model-family script: `uv run --with xgboost --with catboost python scripts/model_families.py
   lgb|lgb_bp|xgb|cat` (XGBoost 3.4.1, CatBoost 1.2.10; experiment-only, not project

@@ -140,8 +140,20 @@ def test_models_current_and_reports(make_client):
     c = make_client()
     card = c.get("/v1/models/current").json()
     assert len(card["model_version"]) == 12 and len(card["tier_cuts"]) == 2
+    assert card["data_source"] == "synthetic"  # the UI labels synthetic vs real-data models
     assert c.get("/v1/models/current/reports/missing.png").status_code == 404
     assert c.get("/v1/models/current/reports/..%2Fsecret").status_code == 404
+
+
+def test_report_plots_only_for_the_loaded_model(make_client, tmp_path):
+    c = make_client()
+    version = c.get("/v1/models/current").json()["model_version"]
+    reports = tmp_path / "reports"
+    (reports / "drift.png").write_bytes(b"png")
+    (reports / "metrics.json").write_text('{"model_version": "someothermod"}', encoding="utf-8")
+    assert c.get("/v1/models/current/reports/drift.png").status_code == 404  # stale plots hidden
+    (reports / "metrics.json").write_text(f'{{"model_version": "{version}"}}', encoding="utf-8")
+    assert c.get("/v1/models/current/reports/drift.png").status_code == 200
 
 
 def test_api_key(make_client):

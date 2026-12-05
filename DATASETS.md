@@ -6,8 +6,11 @@
 - **Source:** https://www.kaggle.com/competitions/benchmark-bond-trade-price-challenge/data
   (Benchmark Solutions, 2012). Downloaded 2026-12-05 with the Kaggle CLI 2.2.5 (account owner's
   OAuth sign-in, rules accepted by the account owner).
-- **Licence:** "Subject to Competition Rules". Not redistributed: `data/kaggle/` is gitignored.
-  Anyone reproducing must accept the rules themselves.
+- **Licence:** "Subject to Competition Rules". Not redistributed: `data/kaggle/` and models
+  trained on it (`artifacts_kaggle*/`) are gitignored; only aggregate metrics and plots are
+  committed. Anyone reproducing must accept the rules themselves.
+- **Market and period:** US corporate bonds, 2012 (the competition year). No Indian bonds, so
+  the real-data model is **not calibrated to the Indian market**.
 - **Content:** US corporate bond trades. Each row is one trade with bond terms, the trade, a
   curve-based fair price, and the previous 10 trades of the same bond. That is exactly bondcal's
   canonical schema, so the loader only drops `id` and casts types.

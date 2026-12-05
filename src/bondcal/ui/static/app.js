@@ -96,6 +96,39 @@ function shapHtml(top) {
   }).join("") + "</div>";
 }
 
+const GRADE_TEXT = {
+  strong: "well supported: the calibrated 80% interval is narrower than for half of the calibration quotes",
+  moderate: "moderately supported: interval width between the 50th and 90th percentile of calibration quotes",
+  weak: "weakly supported: among the widest 10% of intervals, or an input outside the training range",
+};
+
+function confidenceHtml(q) {
+  const c = q.confidence;
+  if (!c || !c.evidence) return "";
+  const age = c.seconds_since_last_trade === null ? "no previous trade" : `${fmt(c.seconds_since_last_trade / 3600, 1)} h ago`;
+  return `<h3>Confidence <span class="chip grade-${c.evidence}">${c.evidence}</span></h3>
+    <p class="small">${esc(GRADE_TEXT[c.evidence])}. A descriptive label, not a probability; the intervals carry the calibrated coverage.</p>
+    <table class="kv">
+      <tr><td>interval width percentile (vs calibration set)</td><td class="num">${fmt(c.width_percentile, 1)}</td></tr>
+      <tr><td>last trade</td><td class="num">${age}</td></tr>
+      <tr><td>trades in history / same-type trade present</td><td class="num">${c.history_trades} / ${c.same_type_history ? "yes" : "no"}</td></tr>
+    </table>`;
+}
+
+function fixedIncomeHtml(q, callable) {
+  const e = q.explanation;
+  if (e.fair_yield_pct === null || e.fair_yield_pct === undefined) return "";
+  const sp = e.spread_vs_curve_bp;
+  return `<h3>Fixed-income view</h3>
+    <table class="kv">
+      <tr><td>yield of curve price → fair yield</td><td class="num">${fmt(e.reference_yield_pct, 3)}% → ${fmt(e.fair_yield_pct, 3)}%</td></tr>
+      <tr><td>spread vs curve</td><td class="num">${sp >= 0 ? "+" : ""}${fmt(sp, 1)} bp (${sp >= 0 ? "cheap" : "rich"} to curve)</td></tr>
+      <tr><td>modified duration</td><td class="num">${fmt(e.modified_duration, 2)} y</td></tr>
+      <tr><td>DV01 (per 100 par, 1 bp)</td><td class="num">${fmt(e.dv01, 4)}</td></tr>
+    </table>
+    <p class="small muted">Semiannual yield-to-maturity of a bullet bond; accrued interest ignored.${callable ? " <b>Callable bond: the call option is not modelled, so yield, spread and DV01 are to maturity, not option-adjusted.</b>" : ""}</p>`;
+}
+
 function renderQuote(q) {
   const f = q.flags;
   const chips = [`<span class="chip tier" style="background:${TIER_COLOR[q.liquidity_tier]}">${q.liquidity_tier}</span>`];
@@ -117,7 +150,9 @@ function renderQuote(q) {
       <tr><td>Calibration</td><td class="num">${esc(q.calibration.method)}${q.calibration.adaptive ? " + ACI" : ""}; α<sub>t</sub> ${Object.entries(q.calibration.alpha_t).map(([k, v]) => `${k}: ${fmt(v, 4)}`).join(", ")}</td></tr>
       <tr><td>Model / latency</td><td class="num">${esc(q.model_version)} · ${fmt(q.latency_ms, 1)} ms</td></tr>
     </table>
-    <h3>Why this price (TreeSHAP, top 3)</h3>${shapHtml(q.explanation.top_features)}`;
+    ${confidenceHtml(q)}
+    ${fixedIncomeHtml(q, form.is_callable.checked)}
+    <h3>Why this price (TreeSHAP, top 3)</h3>${q.explanation.top_features.length ? shapHtml(q.explanation.top_features) : '<p class="small muted">Explanations skipped (<code>?explain=false</code>).</p>'}`;
   }
   $("#result").innerHTML = html;
   $("#result").classList.remove("muted");
@@ -155,12 +190,19 @@ async function loadModel() {
     st.className = "status " + (r.ok ? "ok" : "bad");
     if (!r.ok) { $("#model").textContent = body.detail; return; }
     const m = await api("/v1/models/current");
+    const real = m.data_source === "kaggle";
+    $("#data-banner").innerHTML = real
+      ? "<b>Real-data model</b>: trained on 2012 US corporate bond trades (Kaggle Benchmark Bond Trade Price Challenge). Not calibrated to the Indian market. The presets below are synthetic example bonds."
+      : "<b>Synthetic demo model</b>: trained on seeded synthetic trades so the demo runs without a data licence. Prices are not market observations. Real-data results are in MODEL_EVALUATION.md.";
+    $("#data-banner").className = "banner " + (real ? "real" : "synthetic");
     const met = m.metrics || {};
     const cov = met.coverage || {};
     const covRows = Object.entries(cov).map(([k, v]) => `<tr><td>coverage ${esc(k)}</td><td class="num">${fmt(v)}</td></tr>`).join("");
-    const cuts = (m.tier_cuts_seconds || []).map((s) => `${(s / 86400).toFixed(1)} d`).join(" / ");
+    const dur = (s) => (s < 120 ? `${s.toFixed(0)} s` : s < 7200 ? `${(s / 60).toFixed(0)} min` : s < 172800 ? `${(s / 3600).toFixed(1)} h` : `${(s / 86400).toFixed(1)} d`);
+    const cuts = (m.tier_cuts_seconds || []).map(dur).join(" / ");
     $("#model").innerHTML = `<table class="kv">
       <tr><td>version</td><td class="num">${esc(m.model_version)}</td></tr>
+      <tr><td>training data</td><td class="num">${esc(m.data_source || "unknown")} · ${(m.feature_names || []).length} features</td></tr>
       <tr><td>trained</td><td class="num">${esc(m.trained_at)}</td></tr>
       <tr><td>train / calib rows</td><td class="num">${m.train_rows} / ${m.calib_rows}</td></tr>
       <tr><td>tier cuts (time since last trade)</td><td class="num">${cuts}</td></tr>

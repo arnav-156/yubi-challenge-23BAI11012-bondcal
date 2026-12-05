@@ -78,7 +78,8 @@ class PricingEngine:
         point = ref + qs[:, MEDIAN_IDX]
         cal = self.art.calibrator
         ood = ood_features(X, self.ood_ranges)
-        cells = cal.cells(tiers, np.array([bool(o) for o in ood], dtype=bool))
+        w80 = qs[:, LEVEL_PAIRS[0.8][1]] - qs[:, LEVEL_PAIRS[0.8][0]]
+        cells = cal.cells(tiers, np.array([bool(o) for o in ood], dtype=bool), w80)
 
         bounds = {}
         alphas: dict[float, np.ndarray] = {}

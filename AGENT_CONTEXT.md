@@ -1,6 +1,6 @@
 # Agent context (persistent state for future sessions)
 
-Last updated: 2026-12-05 (IST). Submission deadline: Sun 2026-12-06 17:00 IST.
+Last updated: 2026-12-06 (IST). Submission deadline: Sun 2026-12-06 17:00 IST.
 
 ## Where things stand
 - **Project:** bondcal, fair value plus calibrated intervals for illiquid bonds. The blueprint is
@@ -11,9 +11,10 @@ Last updated: 2026-12-05 (IST). Submission deadline: Sun 2026-12-06 17:00 IST.
   - Raw: `data/kaggle/raw`, read-only, sha256 recorded.
   - Processed: `data/kaggle/processed`.
   - Neither is committed (competition licence). See `DATASETS.md`.
-- **Real-data model:** experiment E4, adopted. Final held-out test results are in
-  `MODEL_EVALUATION.md` and `reports/kaggle/full/`. The artifacts sit in `artifacts_kaggle/`
-  (gitignored: trained on competition data).
+- **Real-data model:** experiment **E12**, version `3337713025e0` (E10 boosters + D42 width
+  cells). Test results: `MODEL_EVALUATION.md`, `reports/kaggle/full/`. Artifacts in
+  `artifacts_kaggle/`; backups `artifacts_kaggle_E4/`, `artifacts_kaggle_E10/` (all gitignored).
+  Serve: `BONDCAL_ARTIFACT_DIR=artifacts_kaggle BONDCAL_REPORTS_DIR=reports/kaggle/full uv run bondcal serve`.
 
 ## Kaggle access (no secrets here)
 - Auth uses the Kaggle CLI's OAuth sign-in (`uvx --from kaggle --with six kaggle auth login`),
@@ -52,6 +53,17 @@ See the decision log in `docs/DECISIONS.md`.
 - Scripts: `uq_experiments.py` (calibration variants), `model_families.py` (needs `uv run --with
   xgboost --with catboost`), `test_slices.py` (held-out slice report).
 
+## Final validation phase (2026-12-06)
+- **Audit:** `scripts/compare_test.py` recomputes test metrics from row-level predictions
+  (`data/kaggle/experiments/TEST_E*.npz`, made by pricing the outer test split) and gives paired
+  bond-bootstrap CIs. E4 → E12 is significant overall, in T2 and in T3; T1 shows no difference.
+- **D42:** tier × raw-width-decile cells (`scripts/uq_round2.py`, chosen on validation).
+  **D43:** `reporting_delay` stays (E11). `/v1/models/current` reports `data_source`; the UI shows
+  a real/synthetic banner; report plots are served only for the matching model version.
+- **New doc:** `docs/MODEL.md` (method, features, conventions, evaluation design).
+- **Known residuals:** short maturities 0.784 at 80%; dealer prints 0.942 at 95%; synthetic SHAP
+  p95 11.1 ms (target 10).
+
 ## Rules to keep
 - **Test isolation:** never use the outer test split for decisions. Use
   `scripts/experiment.py` and `scripts/compare.py`, which score on validation only.
@@ -61,9 +73,9 @@ See the decision log in `docs/DECISIONS.md`.
   full` runs.
 
 ## Open items / next actions
-1. Real-data latency: with TreeSHAP a quote takes about 64 ms (p50). Without it, 7–9 ms. Options:
-   explanations served asynchronously, a smaller "explain" model, or a capped-tree serving
-   profile (E7/E8 quantify the accuracy cost).
-2. Coverage at 80% on test is 0.794 (bootstrap CI [0.788, 0.799]), just under nominal, and lower
-   for 10–20 year maturities. Mondrian groups by maturity are a candidate; validate on val only.
+1. Real-data latency: with TreeSHAP a quote takes about 68 ms (p50); without it, 4.4 ms.
+   Options: asynchronous explanations, or a capped-tree serving profile (E7/E8 give the cost).
+2. Short-maturity under-coverage (0.784 at 80% on test). Maturity cells did not help on
+   validation (U2/U3). Any new attempt must be validated on validation only; test has been read
+   three times.
 3. The user still has to tag `submission-v1` and freeze the repo.

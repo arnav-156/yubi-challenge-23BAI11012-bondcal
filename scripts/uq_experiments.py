@@ -35,13 +35,13 @@ def groups_of(X, cuts, how, mat_edges=(5.0, 10.0)):
     return t * 10 + m  # tier x maturity bucket
 
 
-def calibrate(q_cal, y_cal, g_cal, q_val, g_val, normalized, floor):
+def calibrate(q_cal, y_cal, g_cal, q_val, g_val, normalized, floor, gamma=1.0):
     """Returns {level: (lo, hi)} residual-scale bounds on val, containment and nesting applied."""
     out, prev = {}, (q_val[:, 2], q_val[:, 2])
     for lv, (i, j) in PAIRS.items():
         s = np.maximum(q_cal[:, i] - y_cal, y_cal - q_cal[:, j])
-        sc_cal = np.maximum(q_cal[:, j] - q_cal[:, i], floor[lv]) if normalized else 1.0
-        sc_val = np.maximum(q_val[:, j] - q_val[:, i], floor[lv]) if normalized else 1.0
+        sc_cal = np.maximum(q_cal[:, j] - q_cal[:, i], floor[lv]) ** gamma if normalized else 1.0
+        sc_val = np.maximum(q_val[:, j] - q_val[:, i], floor[lv]) ** gamma if normalized else 1.0
         s = s / sc_cal
         qh = np.full(len(q_val), np.inf)
         for g in np.unique(g_val):

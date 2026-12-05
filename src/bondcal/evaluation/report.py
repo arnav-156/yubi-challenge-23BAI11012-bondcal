@@ -76,7 +76,7 @@ def evaluate(engine: PricingEngine, test: pd.DataFrame) -> tuple[dict[str, Any],
     intervals = []
     qs, ref = res["quantiles"], res["reference"]
     cal = engine.art.calibrator
-    n_cal_of = {label: cal.group_size(t) for t, label in enumerate(TIER_LABELS)}
+    n_cal_of = {label: cal.tier_rows(t) for t, label in enumerate(TIER_LABELS)}
     n_cal_of["all"] = int(cal.tier_counts.sum())
     for lv in engine.levels:
         lo, hi = res["bounds"][lv]

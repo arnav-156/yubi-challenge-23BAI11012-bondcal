@@ -23,11 +23,14 @@ from bondcal.registry.artifacts import load_artifacts
 EXP = Path("data/kaggle/experiments")
 
 
-def intervals(q, tiers, cal):
-    """Static Mondrian CQR bounds on the residual scale, as the engine computes them."""
+def intervals(q, tiers, ood, cal):
+    """Static Mondrian CQR bounds on the residual scale, as the engine computes them (any cell
+    layout: tier, tier + OOD, or tier x width decile + OOD; additive or normalized scores)."""
     out, prev = {}, (q[:, MEDIAN_IDX], q[:, MEDIAN_IDX])
+    cells = cal.cells(tiers, ood, q[:, 3] - q[:, 1])
     for lv, (i, j) in ((0.8, (1, 3)), (0.95, (0, 4))):
-        qh = np.array([cal.q_hat(lv, int(t)) for t in range(4)])[tiers]
+        qh = np.array([cal.q_hat(lv, c) for c in range(cal.group_of_tier.size)])[cells]
+        qh = qh * cal.scale(q[:, i], q[:, j])
         lo, hi = np.minimum(q[:, i] - qh, prev[0]), np.maximum(q[:, j] + qh, prev[1])
         out[lv] = prev = (lo, hi)
     return out
@@ -51,10 +54,10 @@ def main() -> None:
     q, _ = sort_quantiles(z["q_val"])
     pt = q[:, MEDIAN_IDX]
     tiers = assign_tiers(X, art.card["tier_cuts"])
-    b = intervals(q, tiers, art.calibrator)
+    ood = np.array([bool(o) for o in ood_features(X, art.card["ood_ranges"])])
+    b = intervals(q, tiers, ood, art.calibrator)
     err = y - pt
     f = lambda n: X[:, FEATURE_INDEX[n]]  # noqa: E731
-    ood = np.array([bool(o) for o in ood_features(X, art.card["ood_ranges"])])
 
     keys = {
         "tier": np.array(["T0", "T1", "T2", "T3"])[tiers],

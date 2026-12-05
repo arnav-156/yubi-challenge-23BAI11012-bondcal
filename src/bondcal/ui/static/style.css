@@ -58,3 +58,9 @@ svg text { font: 11px system-ui, sans-serif; fill: var(--muted); }
 figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
 footer { text-align: center; padding: 12px 0 24px; }
 @media (max-width: 900px) { main { grid-template-columns: 1fr; } .reports { grid-template-columns: 1fr; } }
+.banner { margin: 12px auto 0; max-width: 1352px; padding: 8px 14px; border-radius: 6px; font-size: 14px; }
+.banner.synthetic { background: #fff4d6; border: 1px solid #e0b84a; }
+.banner.real { background: #e3f1ff; border: 1px solid #6aa7e0; }
+.chip.grade-strong { background: #2ca02c; color: #fff; }
+.chip.grade-moderate { background: #e0a020; color: #fff; }
+.chip.grade-weak { background: #d62728; color: #fff; }

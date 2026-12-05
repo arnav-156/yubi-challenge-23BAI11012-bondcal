@@ -21,8 +21,8 @@ Interactive OpenAPI is served at `/docs`, and the schema at `/openapi.json`. Con
 | POST | `/v1/price/batch[?explain=true]` | 200 `{results: [{index, ok, result \| error}]}` | 401, 413, 422 |
 | POST | `/v1/observations` | 201 | 404 unknown request_id, 409 duplicate or unpriced (nonfinite/invalid) request, 422 |
 | GET | `/v1/monitoring/coverage` | 200 | 503 |
-| GET | `/v1/models/current` | 200 model card | 503 |
-| GET | `/v1/models/current/reports/{name}` | 200 image/png | 404 |
+| GET | `/v1/models/current` | 200 model card, including `data_source` (`kaggle` or `synthetic`) | 503 |
+| GET | `/v1/models/current/reports/{name}` | 200 image/png | 404 (unknown, missing, or made for another model version) |
 
 ## `POST /v1/price`
 
@@ -57,13 +57,13 @@ Response 200:
 ```json
 {
   "request_id": "0e39bf7a-…",
-  "model_version": "f6e71b18f0df",
+  "model_version": "f717e5772e7b",
   "point_price": 98.776499,
-  "intervals": [{"level": 0.8, "lower": 98.176501, "upper": 99.244806}, {"level": 0.95, "lower": 97.772238, "upper": 99.673658}],
+  "intervals": [{"level": 0.8, "lower": 98.250623, "upper": 99.170684}, {"level": 0.95, "lower": 97.786362, "upper": 99.659534}],
   "liquidity_tier": "T1",
   "calibration": {"method": "mondrian_cqr", "adaptive": true, "alpha_t": {"0.8": 0.2, "0.95": 0.05}},
   "flags": {"ood": false, "ood_features": [], "abstained": false, "abstain_reason": null, "crossing_fixed": false, "tier_merged": false},
-  "confidence": {"evidence": "strong", "width_percentile": 29.8, "seconds_since_last_trade": 86400.0, "history_trades": 2, "same_type_history": false},
+  "confidence": {"evidence": "strong", "width_percentile": 26.5, "seconds_since_last_trade": 86400.0, "history_trades": 2, "same_type_history": false},
   "explanation": {"reference_price": 98.2, "reference_yield_pct": 7.0665, "fair_yield_pct": 6.9644, "spread_vs_curve_bp": -10.22, "modified_duration": 5.7264, "dv01": 0.056563, "predicted_residual": 0.576499, "top_features": [{"name": "res_1", "contribution": 0.795603, "value": 0.5}, {"name": "res_decay", "contribution": 0.303034, "value": 0.5}, {"name": "last_vs_ref", "contribution": 0.177928, "value": 0.35}]},
   "latency_ms": 11.0
 }
@@ -75,6 +75,8 @@ Response 200:
 - **Abstained quotes** still return HTTP 200, with `point_price: null`, `intervals: null`,
   `flags.abstained: true` and an `abstain_reason`. The reason is one of `nonfinite_output`,
   `insufficient_calibration` or `invalid_after_postprocess`.
+- **`flags.tier_merged`** is true when the quote's calibration cell (tier × width decile, D42)
+  had fewer than 200 calibration rows and borrows rows from neighbouring cells.
 - **`?explain=false`** skips TreeSHAP (`top_features: []`). TreeSHAP costs about 16 µs per tree:
   about 4 ms on the 250-tree sample model, and about 59 ms on the real-data model.
 - **`top_features[].value`** is the feature's value; `null` means missing. A missing value can

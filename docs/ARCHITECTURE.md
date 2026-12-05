@@ -46,7 +46,7 @@ Boundaries:
 | `features.builder` | df, τ → float32 X | Pure. NaN for missing, never inf |
 | `features.tiers` | X → T0..T3 | Cut points fitted on train |
 | `models.quantile_gbm` | X, y → 5 boosters | Early stopping on a bond-grouped internal split |
-| `conformal.mondrian` | quantile pairs, y, tiers → sorted scores per (level, group) | Merges small tiers |
+| `conformal.mondrian` | quantile pairs, y, cells → sorted normalized scores per (level, group) | Cells: tier × raw-width decile + OOD; merges small cells |
 | `conformal.aci` | covered → α_t | Thread-safe state |
 | `pricing.engine` | frame / requests → outputs | Vectorised. One predict call per booster |
 | `registry.artifacts` | boosters, calibrator, card ↔ files | Verifies sha256 at load |
@@ -64,11 +64,11 @@ flowchart TD
   D --> E["tier T0..T3, OOD check vs train ranges"]
   E --> F["5 quantile boosters on the residual"]
   F --> G["sort quantiles (crossing_fixed); point = reference + q50"]
-  G --> H["widen by Q_g(alpha) per tier (static or ACI alpha_t)"]
+  G --> H["cell = tier x raw-width decile, or OOD; widen by Q_g(alpha) x raw width (static or ACI alpha_t)"]
   H --> I["contain point, nest 80 in 95 (widen-only)"]
   I --> J{"guards: finite, > 0, ordered?"}
   J -- no --> Y["abstained=true + reason, HTTP 200"]
-  J -- yes --> K["TreeSHAP top-3 (median booster)"]
+  J -- yes --> K["evidence grade, yield / spread / duration / DV01, TreeSHAP top-3 (median booster)"]
   K --> L["audit row to SQLite (best effort)"] --> M["PriceResponse"]
 ```
 
@@ -96,17 +96,30 @@ sequenceDiagram
 ## Maths
 
 - **Target:** y = trade_price − curve_based_price. The point price is reference + q̂₀.₅.
-- **Conformity score** on calibration bonds: s_i = max(q̂_lo(x_i) − y_i, y_i − q̂_hi(x_i)).
-  80% uses (q.10, q.90) and 95% uses (q.025, q.975).
-- **Per-tier quantile:** Q_g = s_(k) with k = ⌈(n_g + 1)(1 − α)⌉ (with a 1e-9 float guard).
+- **Normalized conformity score** (D38) on calibration bonds:
+  s_i = max(q̂_lo(x_i) − y_i, y_i − q̂_hi(x_i)) / w_i, with w_i = max(q̂_hi(x_i) − q̂_lo(x_i), 0.02).
+  80% uses (q.10, q.90) and 95% uses (q.025, q.975). The floor is a fixed constant, so s is a
+  fixed function of (x, y) and split-conformal validity is unchanged.
+- **Cells** (D41, D42): liquidity tier × decile of the raw 80% width w (decile edges fitted on the
+  calibration rows), plus one cell for rows with any feature outside its training range (OOD).
+  Every cell is decided from x alone, so the guarantee holds within each cell.
+- **Per-cell quantile:** Q_g = s_(k) with k = ⌈(n_g + 1)(1 − α)⌉ (with a 1e-9 float guard).
   When k > n_g, Q_g = +∞ and the engine abstains with `insufficient_calibration`.
-- **Interval:** [ref + q̂_lo − Q_g, ref + q̂_hi + Q_g], then widened to contain the point, then
-  nested. Every post-processing step only widens, so the conformal guarantee
-  P(y ∈ C) ≥ 1 − α (exchangeability within a tier) is kept.
-- **Small tiers:** the merge order follows liquidity: T1 – T2 – T3 – T0. A group with fewer than
-  max(200, ⌈1/α⌉) rows merges with its smaller neighbour.
-- **ACI:** α_{t+1} = clip(α_t + γ(α − err_t), 1e-4, 0.999), per (tier, level). Q_g(α_t) is an
-  O(1) index into the stored sorted scores.
+- **Interval:** [ref + q̂_lo − Q_g·w, ref + q̂_hi + Q_g·w], then widened to contain the point,
+  then nested. Every post-processing step only widens, so the conformal guarantee
+  P(y ∈ C) ≥ 1 − α (exchangeability of bonds within a cell) is kept.
+- **Small cells:** merge order T1 – T2 – T3 – T0 (width bins in order within each tier), then
+  OOD. A group with fewer than max(200, ⌈1/α⌉) rows merges with its smaller neighbour.
+  Artifacts from before D41/D42 load with their tier (or tier + OOD) cells.
+- **Evidence grade** (D39): percentile of the calibrated 80% width among the calibration rows;
+  ≤ 50 strong, ≤ 90 moderate, else weak; OOD caps it at weak. Descriptive, not a probability.
+- **Yield view:** semiannual bullet yield-to-maturity from (price % of par, coupon, maturity) by
+  vectorised Newton steps (yield bounded to [0.01%, 100%], else null). The annuity formula uses
+  n = 2 × maturity periods, possibly fractional: no stub period, no accrued interest, no call
+  option. Modified duration D is taken at the curve price; DV01 = D × fair price / 10,000 per
+  100 par; spread vs curve = fair yield − curve yield, in bp.
+- **ACI:** α_{t+1} = clip(α_t + γ(α − err_t), 1e-4, 0.999), per (tier, level), applied to the
+  row's cell. Q_g(α_t) is an O(1) index into the stored sorted scores.
 
 ## Storage
 

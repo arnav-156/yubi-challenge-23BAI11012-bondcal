@@ -61,11 +61,16 @@ def summary(m: dict) -> dict:
 
 def main(name: str, overrides: list[str]) -> None:
     params = {**PROFILE["model"], **{k: parse(v) for k, v in (o.split("=", 1) for o in overrides)}}
+    # const=<column>: hold an input column at 0 everywhere (a constant feature is never split on,
+    # so this measures the model without it); e.g. const=reporting_delay
+    const = params.pop("const", None)
     t0 = time.perf_counter()
     df, rejects = validate_frame(load_kaggle(PROFILE["data"]["path"]), require_target=True)
     s = PROFILE["split"]
     train, calib, _test = bond_grouped_split(df, tuple(s["fractions"]), s["seed"])
     del _test  # never used in development
+    if const:
+        train, calib = (d.assign(**{const: 0.0}) for d in (train, calib))
     train_e, val = bond_grouped_split(train, (0.8, 0.2), seed=1)
     art = train_and_calibrate(
         train_e, calib, params, PROFILE["calibration"]["min_n"], config={"experiment": name}

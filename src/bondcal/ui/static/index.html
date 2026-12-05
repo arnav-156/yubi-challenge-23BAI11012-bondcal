@@ -12,11 +12,12 @@
   <div id="status" class="status">checking…</div>
 </header>
 
+<div id="data-banner" class="banner" role="note">Loading model…</div>
 <main>
   <section class="card" id="form-card">
     <h2>Price a bond</h2>
     <div class="presets" role="group" aria-label="Presets">
-      <span class="label">Presets (held-out bonds):</span>
+      <span class="label">Presets (synthetic held-out bonds):</span>
       <button type="button" data-preset="T1">Liquid · T1</button>
       <button type="button" data-preset="T2">Moderate · T2</button>
       <button type="button" data-preset="T3">Illiquid · T3</button>
@@ -83,9 +84,9 @@
   <section class="card wide-card" id="reports-card">
     <h2>Evaluation (held-out bonds)</h2>
     <div class="reports">
-      <figure><img src="/v1/models/current/reports/calibration_curve.png" alt="Calibration curve: nominal vs empirical coverage" loading="lazy"><figcaption>Calibration curve: on the diagonal = honest intervals.</figcaption></figure>
-      <figure><img src="/v1/models/current/reports/coverage_by_tier.png" alt="Coverage by liquidity tier, raw quantiles vs conformal" loading="lazy"><figcaption>Coverage by tier: raw quantiles vs Mondrian CQR.</figcaption></figure>
-      <figure><img src="/v1/models/current/reports/drift.png" alt="Rolling coverage under a volatility regime shift, static vs ACI" loading="lazy"><figcaption>Regime shift: static conformal drops, ACI recovers.</figcaption></figure>
+      <figure><img src="/v1/models/current/reports/calibration_curve.png" alt="Calibration curve: nominal vs empirical coverage" loading="lazy" onerror="this.closest('figure').hidden = true"><figcaption>Calibration curve: on the diagonal = honest intervals.</figcaption></figure>
+      <figure><img src="/v1/models/current/reports/coverage_by_tier.png" alt="Coverage by liquidity tier, raw quantiles vs conformal" loading="lazy" onerror="this.closest('figure').hidden = true"><figcaption>Coverage by tier: raw quantiles vs Mondrian CQR.</figcaption></figure>
+      <figure><img src="/v1/models/current/reports/drift.png" alt="Rolling coverage under a volatility regime shift, static vs ACI" loading="lazy" onerror="this.closest('figure').hidden = true"><figcaption>Regime shift: static conformal drops, ACI recovers.</figcaption></figure>
     </div>
   </section>
 </main>

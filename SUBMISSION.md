@@ -5,12 +5,12 @@
 
 ## 1. Problem
 Most Indian corporate bonds rarely trade, yet platforms must quote them and say how far to
-trust the quote. A precise number without an honest error bar is dangerous where data is thinnest.
+trust the quote.
 
 ## 2. Approach and use case
 bondcal returns, per bond:
 - a fair price;
-- 80% and 95% intervals whose coverage guarantee holds **within each liquidity tier** (T0 = no history … T3 = least liquid);
+- 80% and 95% intervals whose coverage guarantee holds **within each calibration cell** (liquidity tier × width decile, or OOD);
 - an evidence grade (strong/moderate/weak), OOD and abstain flags;
 - TreeSHAP attributions, fair yield, spread to curve and DV01.
 
@@ -33,7 +33,7 @@ observations and ACI state.
 - **Target:** y = price − curve price. Five LightGBM quantile models (q = .025 to .975) use 43
   row-local features, including yield, duration and spread-space residuals.
 - **Calibration:** on bonds disjoint from training, s = max(q_lo − y, y − q_hi) / (q_hi − q_lo)
-  (normalized), and Q_g = s_(⌈(n_g+1)(1−α)⌉) per tier, plus an OOD cell. Small tiers merge (flagged). k > n gives an abstention.
+  (normalized), and Q_g = s_(⌈(n_g+1)(1−α)⌉) per cell: tier × raw-width decile, plus OOD. Small cells merge (flagged). k > n abstains.
 - **Post-processing only widens:** sort the quantiles, contain the point, nest 80 in 95.
 - **ACI:** α_t ← α_t + γ(α − err_t), per tier and level.
 
@@ -41,7 +41,7 @@ See `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` (deviations).
 
 ## 5. Invariants
 `tests/invariants` holds all eleven; `run-all` re-checks 1–5, 7 and 11.
-1. Per-tier coverage is inside its binomial band.
+1. Per-tier coverage is inside its acceptance band.
 2. `l95 ≤ l80 ≤ point ≤ u80 ≤ u95` holds for every row.
 3. Outputs are finite and positive, or abstained with a reason.
 4. No look-ahead: features are pure, hidden columns are unused, bond splits are disjoint.
@@ -53,28 +53,29 @@ See `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` (deviations).
 10. Garbage input gives a 422, never a 500 (hypothesis).
 11. ACI recovers after a regime shift.
 
-All 75 tests pass.
+All 77 tests pass.
 
 ## 6. Benchmarks
-**Real data:** Kaggle bond-trade challenge, 762k US corporate bond trades.
-Test = 747 unseen bonds (134,828 trades), read once.
+**Real data:** Kaggle bond-trade challenge, 762k **US corporate bond trades from 2012**: not
+Indian-market calibrated. Test = 747 unseen bonds (134,828 trades), used only for reporting.
 - **wMAE:** 0.693 vs 1.120 for the best rule (last trade), **+38.1%**; every tier +35% or more.
-- **Coverage:** 0.795 / 0.948 (raw 0.766 / 0.936), every tier in band. OOD quotes: 0.806 / 0.946.
+- **Coverage:** 0.796 / 0.948 (raw 0.766 / 0.936), every tier in band. OOD quotes: 0.806 / 0.946.
+  Short maturities remain slightly under (0.784 at 80%).
   Evidence grades: MAE 0.14 / 0.46 / 0.93 (strong/moderate/weak), each near nominal coverage.
 - **Validation experiments** (paired bond bootstrap): fixed-income features and normalized CQR
-  win. XGBoost, CatBoost, ensembles and spread-space targets do not justify their cost.
+  win. XGBoost, CatBoost, ensembles and spread-space targets lose.
 
-**Synthetic** (`make run`): wMAE +10.7%, coverage 0.811 / 0.947. Drift at 95%: static 0.871 vs
-ACI 0.942.
+**Synthetic** (`make run`): wMAE +10.7%, coverage 0.811 / 0.951. Drift at 95%: static 0.875 vs
+ACI 0.946.
 
-**Speed:** sample model, quote p95 11.1 ms (target 10: missed). Real model 67 ms with SHAP,
+**Speed:** sample model, quote p95 11.1 ms (target 10: missed). Real model 68 ms with SHAP,
 4.4 ms with `?explain=false`.
 
-Environment: i5-11400H (6C/12T), 23.7 GB RAM, Windows 11, Python 3.12, seed 42; `uv.lock` pins
+Environment: i5-11400H, 23.7 GB RAM, Windows 11, Python 3.12, seed 42; `uv.lock` pins
 every version.
 
 ## 7. Trade-offs and 10×
-- **Coverage is per tier, not per bond;** within-bond correlation adds variance.
+- **Coverage is per cell, not per bond;** within-bond correlation adds variance. Calls are not modelled as options.
 - **The α_t floor** prevents wind-up. Under extreme shifts ACI abstains, and the coverage alert
   calls for recalibration.
 - **Batch skips SHAP by default** for latency.

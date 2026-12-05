@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from bondcal.conformal.mondrian import OOD_CELL, MondrianCalibrator
+from bondcal.conformal.mondrian import MondrianCalibrator, cell_index
 from bondcal.contracts.rows import ID_COL, TARGET_COL
 from bondcal.features.builder import build_features, fit_tau
 from bondcal.features.names import FEATURE_NAMES
@@ -53,10 +53,12 @@ def fit_calibrator(
     qs, _ = sort_quantiles(predict_quantiles(boosters, X))
     pairs = {lv: (qs[:, LEVEL_PAIRS[lv][0]], qs[:, LEVEL_PAIRS[lv][1]]) for lv in LEVELS}
     ood = ood_mask(X, ood_ranges) if ood_ranges else np.zeros(len(X), bool)
-    tiers = np.where(ood, OOD_CELL, assign_tiers(X, cuts))
-    cal = MondrianCalibrator.fit(pairs, y, tiers, min_n=min_n, normalized=True)
     q_lo, q_hi = pairs[0.8]
-    q_hat = np.array([cal.q_hat(0.8, c) for c in range(cal.group_of_tier.size)])[tiers] * cal.scale(
+    # D42: cells split each tier by the decile of the raw 80% width (deciles of calibration rows)
+    edges = np.quantile(q_hi - q_lo, np.linspace(0.1, 0.9, 9))
+    cells = cell_index(assign_tiers(X, cuts), ood, q_hi - q_lo, edges)
+    cal = MondrianCalibrator.fit(pairs, y, cells, min_n=min_n, normalized=True, width_edges=edges)
+    q_hat = np.array([cal.q_hat(0.8, c) for c in range(cal.group_of_tier.size)])[cells] * cal.scale(
         q_lo, q_hi
     )
     med = qs[:, MEDIAN_IDX]
@@ -64,6 +66,12 @@ def fit_calibrator(
     width = width[np.isfinite(width)]
     grid = np.quantile(width, np.linspace(0, 1, 101)).tolist() if width.size else []
     return cal, grid
+
+
+def _tier_counts(cal: MondrianCalibrator) -> list[int]:
+    nb = cal.width_edges.size + 1
+    c = cal.tier_counts
+    return [int(c[t * nb : (t + 1) * nb].sum()) for t in range(4)] + [int(c[4 * nb])]
 
 
 def train_and_calibrate(
@@ -98,7 +106,9 @@ def train_and_calibrate(
         "feature_names": FEATURE_NAMES,
         "quantiles": list(QUANTILES),
         "levels": list(LEVELS),
-        "calib_tier_counts": calibrator.tier_counts.tolist(),
+        # rows per tier T0..T3 and OOD (summed over the D42 width cells), and the cell layout
+        "calib_tier_counts": _tier_counts(calibrator),
+        "calib_width_edges": calibrator.width_edges.tolist(),
         "calib_groups": calibrator.group_of_tier.tolist(),
         "width80_percentiles": width_grid,
         "best_iterations": [b.current_iteration() for b in boosters],

@@ -5,8 +5,11 @@ Most bonds trade rarely, but a desk still has to quote them. bondcal returns a *
 tier**. It also returns OOD and abstain flags, and per-prediction attributions.
 
 - **Model:** five LightGBM quantile boosters predict the *residual over a reference (curve) price*.
-- **Calibration:** in-house **Mondrian conformalized quantile regression** (one calibration per
-  liquidity tier T0–T3), with nesting (C95 ⊇ C80) and a quantile-crossing fix.
+- **Calibration:** in-house **normalized Mondrian conformalized quantile regression**. Cells are
+  liquidity tier × raw-width decile, plus an out-of-distribution cell. Intervals are nested
+  (C95 ⊇ C80) and quantile crossing is fixed.
+- **Confidence and market view:** each quote gets an evidence grade (strong / moderate / weak)
+  and its fair yield, spread to the curve, modified duration and DV01.
 - **Drift:** **Adaptive Conformal Inference** (Gibbs & Candès 2021). It is updated live from
   realised trades posted to `/v1/observations`.
 - **Serving:** a typed FastAPI service with an SQLite audit log, a single-page UI, and hashed,
@@ -14,39 +17,45 @@ tier**. It also returns OOD and abstain flags, and per-prediction attributions.
 
 ```bash
 make run      # build the Docker image, then train → calibrate → evaluate on sample data; exit ≠ 0 if an invariant fails
-make test     # 75 tests: invariant suite (BLUEPRINT §11.2), hypothesis property tests, API/DB/CLI integration
+make test     # 77 tests: invariant suite (BLUEPRINT §11.2), hypothesis property tests, API/DB/CLI integration
 make serve    # API + UI on http://127.0.0.1:8000  (Swagger at /docs)
 ```
 
 ## Results on real data (Kaggle Benchmark Bond Trade Price Challenge)
 
-762,296 real US corporate bond trades on 3,735 bonds. The **test set is 747 bonds (134,828
-trades) the model never saw**. Every modelling decision was made on a separate validation split,
-and the test set was read once. Details: [MODEL_EVALUATION.md](MODEL_EVALUATION.md),
+762,296 real **US corporate bond trades from 2012** on 3,735 bonds. This is **not an
+Indian-market-calibrated model**: the method transfers, the fitted numbers do not. The **test set
+is 747 bonds (134,828 trades) the model never saw**. Every modelling decision was made on a
+separate validation split; the test set was used only to report results. Details: [MODEL_EVALUATION.md](MODEL_EVALUATION.md),
 [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md), [DATA_ANALYSIS.md](DATA_ANALYSIS.md),
 [DATASETS.md](DATASETS.md). Raw outputs: [reports/kaggle/full/](reports/kaggle/full/).
 
 | Tier | Trades | **bondcal wMAE** | Best rule baseline | Lift | Coverage 80% | Coverage 95% | Median 95% width |
 |---|---:|---:|---|---:|---|---|---:|
-| all | 134,828 | **0.693** | 1.120 (last trade) | **+38.1%** | 0.795 [0.791, 0.800] | 0.948 [0.945, 0.950] | 1.79 |
-| T1 (most liquid) | 43,570 | **0.241** | 0.372 (last trade) | +35.2% | 0.795 | 0.950 | 1.10 |
-| T2 | 41,171 | **0.396** | 0.650 (curve + decayed residual) | +39.1% | 0.790 | 0.944 | 1.80 |
-| T3 (least liquid) | 50,087 | **0.719** | 1.145 (curve price) | +37.2% | 0.800 | 0.948 | 2.58 |
+| all | 134,828 | **0.693** | 1.120 (last trade) | **+38.1%** | 0.796 [0.791, 0.800] | 0.948 [0.946, 0.951] | 1.78 |
+| T1 (most liquid) | 43,570 | **0.241** | 0.372 (last trade) | +35.2% | 0.796 | 0.950 | 1.10 |
+| T2 | 41,171 | **0.396** | 0.650 (curve + decayed residual) | +39.1% | 0.791 | 0.946 | 1.80 |
+| T3 (least liquid) | 50,087 | **0.719** | 1.145 (curve price) | +37.2% | 0.800 | 0.948 | 2.60 |
 
 - **Coverage CIs** are bond-level bootstraps. Raw LightGBM quantiles covered only 0.766 / 0.936.
-- **Calibration:** normalized Mondrian CQR, with cells for each liquidity tier plus an OOD cell
-  (D38, D41), brings every tier inside its acceptance band. Its interval score is lower than the
-  previous additive version in every tier. OOD coverage went from 0.768 / 0.932 to 0.806 / 0.946,
-  and 10–20y maturities from 0.778 / 0.937 to 0.796 / 0.944.
+- **Calibration:** normalized Mondrian CQR (D38, D41, D42) brings every tier inside its
+  acceptance band. Against the first real-data model (E4), the paired test interval score is
+  significantly lower overall and at 95% in every tier. OOD coverage moved from 0.768 / 0.932 to
+  0.806 / 0.946, and 10–20y maturities from 0.778 / 0.937 to 0.797 / 0.951. In the narrowest raw-width
+  decile, 80% coverage moved from 0.751 to 0.783.
 - **Evidence grade per quote** (strong / moderate / weak, D39):
   - It separates well-supported prices from weakly supported ones: test MAE is
     0.14 / 0.46 / 0.93.
   - Coverage stays near nominal in every grade.
 - **Fixed-income explanation:** each quote reports its fair yield, its spread to the curve in bp,
   its modified duration and its DV01, next to the TreeSHAP attributions.
-- **Failure cases:** short maturities and low coupons are slightly under-covered at 80%
-  (0.781 / 0.783), and OOD quotes have 2.3× the error. All are documented in MODEL_EVALUATION.md.
-- **Experiments on validation, paired bond-bootstrap test** (E0–E10 in EXPERIMENT_LOG.md):
+- **Failure cases:**
+  - Short maturities are slightly under-covered at 80% (0.784).
+  - Dealer prints are slightly under-covered at 95% (0.942).
+  - OOD quotes have 2.3× the error.
+
+  All are documented in MODEL_EVALUATION.md.
+- **Experiments on validation, paired bond-bootstrap test** (E0–E12 in EXPERIMENT_LOG.md):
   - Kept: side-specific history, a larger tree budget, and fixed-income features (wMAE
     0.7134 → 0.6959).
   - Rejected on evidence:
@@ -55,16 +64,21 @@ and the test set was read once. Details: [MODEL_EVALUATION.md](MODEL_EVALUATION.
     - A 3-model average: +0.3%, for two new dependencies and ~3× latency.
     - Weighted training, bigger trees and higher learning rates.
 - **Latency on real data** (median booster: 3,392 trees):
-  - A quote with TreeSHAP takes 67 ms (p50).
+  - A quote with TreeSHAP takes 68 ms (p50).
   - `POST /v1/price?explain=false` takes 4.4 ms.
-  - A 1,000-quote batch takes 267 ms.
+  - A 1,000-quote batch takes 246 ms.
+  - The server uses about 230 MB of memory.
 
 Reproduce (needs your own Kaggle account with the competition rules accepted):
 ```bash
 uvx --from kaggle --with six kaggle auth login
 make kaggle-data        # download train.zip, unzip, clean -> data/kaggle/processed
 make kaggle-run         # train/calibrate/evaluate on the real data -> reports/kaggle/full
+# serve the real-data model (UI banner and /v1/models/current say "kaggle"):
+BONDCAL_ARTIFACT_DIR=artifacts_kaggle BONDCAL_REPORTS_DIR=reports/kaggle/full uv run bondcal serve
 ```
+The real data and models trained on it are not redistributed (competition rules). Without them,
+`make run` / `make serve` use the synthetic demo model, which the UI labels as synthetic.
 
 ## Results on the shipped synthetic data (`make run`, 300 held-out bonds, 12,583 trades)
 
@@ -84,11 +98,11 @@ correctness; the real-data results are above.
 
 | Tier | 80%: raw quantiles → **conformal** | median width | 95%: raw → **conformal** | median width |
 |---|---|---:|---|---:|
-| all | 0.759 → **0.811** | 1.88 | 0.920 → **0.947** | 3.09 |
+| all | 0.759 → **0.811** | 1.79 | 0.920 → **0.951** | 3.16 |
 | T0 | 0.753 → **0.807** | 5.24 | 0.947 → **0.947** | 9.53 |
-| T1 | 0.762 → **0.809** | 1.16 | 0.933 → **0.943** | 2.01 |
-| T2 | 0.766 → **0.806** | 1.80 | 0.917 → **0.947** | 2.94 |
-| T3 | 0.747 → **0.818** | 3.09 | 0.906 → **0.951** | 5.02 |
+| T1 | 0.762 → **0.808** | 1.12 | 0.933 → **0.947** | 2.04 |
+| T2 | 0.766 → **0.810** | 1.74 | 0.917 → **0.950** | 2.94 |
+| T3 | 0.747 → **0.815** | 2.80 | 0.906 → **0.956** | 4.86 |
 
 Every tier and level falls inside its acceptance band (D17, D35). Plots:
 [calibration curve](reports/calibration_curve.png), [coverage by tier](reports/coverage_by_tier.png),
@@ -98,12 +112,14 @@ Every tier and level falls inside its acceptance band (D17, D35). Plots:
 
 | 95% interval | before shift | after shift | last 5,000 trades |
 |---|---:|---:|---:|
-| static conformal | 0.946 | 0.877 | 0.871 |
-| adaptive (ACI, γ = 0.005) | 0.949 | **0.946** | **0.942** |
+| static conformal | 0.947 | 0.880 | 0.875 |
+| adaptive (ACI, γ = 0.005) | 0.950 | **0.948** | **0.946** |
 
-ACI abstains on 1.8% of post-shift quotes (2.5% of the last 5,000), where the needed quantile
-exceeds every calibration score. Following Gibbs–Candès, these infinite intervals count as covered.
-Over answered quotes alone, coverage in the last 5,000 is 0.941. Invariant 11 also requires that
+ACI abstains on 4.4% of post-shift quotes (5.9% of the last 5,000), where the needed quantile
+exceeds every calibration score of the quote's cell. Following Gibbs–Candès, these infinite
+intervals count as covered. Over answered quotes alone, coverage in the last 5,000 is 0.943. The
+width cells (D42) hold fewer calibration rows than whole tiers, so under this ×2.5 shock ACI
+reaches that limit sooner than before (1.8% / 2.5%). Invariant 11 also requires that
 ACI abstains on no more than 10% of the final window, so it cannot pass by abstaining.
 Plot: [reports/drift.png](reports/drift.png).
 
@@ -138,25 +154,34 @@ flowchart LR
   end
 ```
 
-1. **Features** come only from the row itself: residuals of the last 10 trades over their
-   reference prices, an exponentially decayed residual (τ = median trade gap), liquidity
-   (history count, log time since the last trade), trade context, the reference move, and
-   static terms. The same pure function serves training and the API, and a test enforces this.
+1. **Features (43)** come only from the row itself: residuals of the last 10 trades over their
+   reference prices, an exponentially decayed residual (τ = median trade gap), side-specific
+   residuals, liquidity (history count, log time since the last trade), trade context, the
+   reference move, static terms, and fixed-income transforms (curve yield, modified duration,
+   residuals in spread bp). Definitions: [docs/MODEL.md](docs/MODEL.md). The same pure function serves training and the API, and a test enforces this.
 2. **Tiers:** T0 means no history. T1/T2/T3 are tertiles of time since the last trade, fitted on
    training data.
 3. **Model:** five quantiles q = .025/.10/.50/.90/.975 of `trade_price − curve_based_price`. The
    median is the point price.
-4. **Calibration:** on calibration bonds that are disjoint from training,
-   s = max(q_lo − y, y − q_hi), and Q_g = the ⌈(n_g+1)(1−α)⌉-th smallest score per tier. A tier
-   with fewer than 200 calibration rows merges with its liquidity neighbour and sets
-   `tier_merged` (T0 sits next to T3). If the index exceeds n, the engine returns
-   `abstained=true` instead of a fake interval.
+4. **Calibration** works on calibration bonds that are disjoint from training. The normalized
+   score is s = max(q_lo − y, y − q_hi) / max(q_hi − q_lo, 0.02). Q_g is the ⌈(n_g+1)(1−α)⌉-th
+   smallest score in the row's cell, and the interval widens each raw quantile by Q_g × raw width.
+   - **Cells:** liquidity tier × decile of the raw 80% width, plus one cell for rows with any
+     feature outside its training range (OOD). All of these are known at quote time, so the
+     guarantee holds within each cell.
+   - **Small cells:** a cell with fewer than 200 rows merges with a neighbour and sets
+     `tier_merged`.
+   - **Too few rows:** if the index exceeds n, the engine returns `abstained=true` instead of a
+     fake interval.
 5. **Post-processing (widen-only, so coverage can only go up):** sort the quantiles
    (`crossing_fixed`), make each interval contain the point, then make C95 ⊇ C80. Guards check
    that values are finite, positive and ordered; otherwise the engine abstains. The DB `CHECK`
    repeats the ordering invariant.
 6. **ACI:** after each observation, α_t ← α_t + γ(α − err_t) per (tier, level). The state is
    persisted, so it survives restarts.
+7. **Evidence grade:** the quote's calibrated 80% width is ranked against calibration quotes
+   (≤ 50th percentile strong, ≤ 90th moderate, else weak; OOD is always weak). It is a
+   descriptive label, not a probability.
 
 Full detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · decisions and deviations from the
 blueprint: [docs/DECISIONS.md](docs/DECISIONS.md).
@@ -170,7 +195,9 @@ blueprint: [docs/DECISIONS.md](docs/DECISIONS.md).
    Calibration and test bonds ∩ training bonds = ∅.
 5. Training/serving parity: API-path features equal batch-path features (|Δ| < 1e-6).
 6. Determinism. The same seed gives an identical artifact hash and identical `metrics.json`. The
-   same request gives the same response.
+   same request gives the same response. This holds on one platform. Linux (Docker) and Windows
+   give identical boosters and metrics, but calibration scores differ at ~1e-14, so the model
+   version hash differs.
 7. Batch independence. A row priced alone is priced identically inside any permutation.
 8. Artifact integrity. A tampered model file raises `ArtifactTampered`; `/ready` returns 503 and
    `/v1/*` returns 503.
@@ -221,20 +248,27 @@ src/bondcal/
   ui/static/   single page (vanilla JS, inline SVG)            pipeline.py, cli.py
 tests/         unit/ invariants/ property/ integration/
 reports/       committed outputs of `make run` (metrics.json, invariants.json, PNGs, latency.json)
-docs/          BLUEPRINT, ARCHITECTURE, API, DECISIONS, AI_AUDIT_LOG
+docs/          BLUEPRINT, ARCHITECTURE, MODEL, API, DECISIONS, AI_AUDIT_LOG
 ```
 
 ## Limitations
 
-- **The real data is 2012 US corporate bonds,** not Indian private placements. The method
-  transfers; the numbers do not. The Kaggle rows have no timestamps, so ACI is validated only on
-  the synthetic regime shift.
-- **Marginal coverage only.** Coverage is guaranteed per tier, not per bond. Trades from the same
-  bond are correlated, which adds variance to empirical coverage. This is why splits are
-  bond-grouped and the bands are binomial.
+- **The real data is 2012 US corporate bonds.** The model is not calibrated to the Indian market
+  or to any other period. The method transfers; the numbers do not. The Kaggle rows have no
+  timestamps, so ACI is validated only on the synthetic regime shift.
+- **Marginal coverage only.** Coverage is guaranteed within each calibration cell, not per bond,
+  maturity or grade. On test, short maturities (0.784 at 80%) and dealer prints (0.942 at 95%)
+  stay slightly under nominal. Trades from the same bond are correlated. Splits are therefore
+  bond-grouped, and the bands include a bond-bootstrap term (D35).
+- **Callable bonds are not modelled as options.** `is_callable` is a feature, but yields,
+  spreads, duration and DV01 are to maturity on a semiannual bullet approximation. They have no
+  accrued interest and are not option-adjusted.
+- **Valuation time is report time** (the Kaggle framing). `reporting_delay` is an input; the API
+  default of 0 is in range.
 - **ACI needs feedback.** It only adapts when realised trades are posted. The α_t floor (1e-4)
   stops it from creating unbounded intervals. Under a very large shift it abstains, and the
-  coverage alert asks for recalibration.
+  coverage alert asks for recalibration. The width cells hold fewer rows than whole tiers, so
+  this happens sooner than with tier cells (4.4% vs 1.8% of quotes on the synthetic shock).
 - **Abstention covers the whole quote.** If any calibrated level's quantile is infinite, the
   quote abstains, even when only the 80% interval was requested (D31). `alpha_t` reports every
   level, so the client can see why.

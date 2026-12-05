@@ -6,7 +6,7 @@ import pytest
 
 from bondcal.conformal.aci import ALPHA_MAX, ALPHA_MIN, ACIState, aci_step
 from bondcal.conformal.cqr import conformal_quantile, conformity_scores, quantile_index
-from bondcal.conformal.mondrian import MondrianCalibrator, merge_groups
+from bondcal.conformal.mondrian import MondrianCalibrator, cell_index, merge_groups, merge_order
 
 
 @pytest.mark.parametrize(
@@ -126,3 +126,28 @@ def test_ood_rows_get_their_own_cell():
     assert cal.cells(tiers, ood).tolist() == [4, 2]
     legacy = MondrianCalibrator(cal.levels, cal.group_of_tier[:4], cal.scores, cal.tier_counts[:4])
     assert legacy.cells(tiers, ood).tolist() == [1, 2]  # pre-D41 artifacts: no OOD cell
+
+
+def test_width_cells_split_each_tier_and_fix_narrow_quotes():
+    # D42: miscalibrated widths (narrow quotes too narrow, wide too wide) are fixed per width cell
+    rng = np.random.default_rng(5)
+    n = 20000
+    width = rng.uniform(0.1, 3.0, n)
+    y = rng.normal(size=n) * np.sqrt(width)  # noise grows slower than the raw width
+    pairs = {0.8: (-0.5 * width, 0.5 * width)}
+    tiers, ood = np.ones(n, dtype=int), rng.random(n) < 0.05
+    edges = np.quantile(width, np.linspace(0.1, 0.9, 9))
+    cells = cell_index(tiers, ood, width, edges)
+    assert cells[ood].tolist() == [40] * int(ood.sum()) and set(cells[~ood]) == set(range(10, 20))
+    cal = MondrianCalibrator.fit(pairs, y, cells, min_n=100, normalized=True, width_edges=edges)
+    back = MondrianCalibrator.from_arrays(cal.to_arrays())
+    assert np.array_equal(back.width_edges, edges)
+    c = back.cells(tiers, ood, width)
+    q = np.array([back.q_hat(0.8, int(k)) for k in c]) * back.scale(*pairs[0.8])
+    hit = (y >= pairs[0.8][0] - q) & (y <= pairs[0.8][1] + q)
+    narrow = (width < edges[0]) & ~ood
+    assert abs(hit[narrow].mean() - 0.8) < 0.03 and abs(hit.mean() - 0.8) < 0.015
+    assert back.tier_rows(1) == int((~ood).sum())  # tier 1 spans its ten width cells
+    assert back.is_merged(0)  # an empty T0 cell borrows its neighbour's rows: flagged
+    assert not back.is_merged(40)  # the OOD cell only gains empty cells: not flagged
+    assert merge_order(1) == (1, 2, 3, 0, 4)  # no edges: the D41 layout

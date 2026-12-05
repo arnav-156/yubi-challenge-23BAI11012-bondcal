@@ -37,7 +37,12 @@ def splits(tiny_df):
 def artifact_dir(splits, tmp_path_factory) -> Path:
     out = tmp_path_factory.mktemp("artifacts")
     train_and_calibrate(
-        splits["train"], splits["calib"], TINY_PARAMS, min_n=200, config={"tiny": True}, out_dir=out
+        splits["train"],
+        splits["calib"],
+        TINY_PARAMS,
+        min_n=200,
+        config={"tiny": True, "data": {"source": "synthetic"}},
+        out_dir=out,
     )
     return out
 

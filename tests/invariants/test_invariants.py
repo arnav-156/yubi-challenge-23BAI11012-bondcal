@@ -186,8 +186,8 @@ def test_9_small_tier_merged_and_flagged(engine, splits):
         residual_target(calib),
         engine.cuts,
         min_n=n_t0 + 1,
-    )  # T0 now under-filled -> merged with T3
-    assert cal.is_merged(0) and cal.is_merged(3) and not cal.is_merged(1)
+    )  # T0 now under-filled -> its width cells are merged with neighbours
+    assert all(cal.is_merged(c) for c in range(cal.width_edges.size + 1))
     art = copy.copy(engine.art)
     art.calibrator = cal
     req = copy.deepcopy(SAMPLE_REQUEST)
