@@ -7,8 +7,6 @@ import numpy as np
 from bondcal.features.names import FEATURE_INDEX
 
 TIER_LABELS = ("T0", "T1", "T2", "T3")
-# Liquidity order used for merging small tiers: T0 (no history) sits next to the least liquid tier.
-LIQUIDITY_ORDER = (1, 2, 3, 0)
 
 
 def fit_tier_cuts(X: np.ndarray) -> list[float]:

@@ -14,7 +14,7 @@ from bondcal.conformal.aci import aci_step
 from bondcal.conformal.mondrian import MondrianCalibrator
 from bondcal.contracts.api import PriceRequest
 from bondcal.contracts.rows import HIDDEN_COLS, ID_COL
-from bondcal.errors import ArtifactTampered
+from bondcal.errors import ArtifactTampered, ModelNotReady
 from bondcal.evaluation.report import evaluate
 from bondcal.features.builder import build_features
 from bondcal.features.names import FEATURE_NAMES
@@ -152,6 +152,13 @@ def test_8_tampered_artifact_refused(artifact_dir, tmp_path, make_client):
     (card_only / "card.json").write_text(json.dumps(card))
     with pytest.raises(ArtifactTampered):
         load_artifacts(card_only)
+    stale = tmp_path / "stale_features"
+    shutil.copytree(artifact_dir, stale)
+    card = json.loads((stale / "card.json").read_text())
+    card["feature_names"] = card["feature_names"][:-1]  # a model from an older feature set
+    (stale / "card.json").write_text(json.dumps(card))
+    with pytest.raises(ModelNotReady, match="feature set"):
+        load_artifacts(stale)
     c = make_client(art=bad)
     assert c.get("/ready").status_code == 503
     assert c.get("/health").status_code == 200
@@ -173,7 +180,7 @@ def test_9_small_tier_merged_and_flagged(engine, splits):
 
     calib = splits["calib"]
     n_t0 = int((build_features(calib, engine.tau)[:, FEATURE_NAMES.index("n_hist")] == 0).sum())
-    cal = fit_calibrator(
+    cal, _ = fit_calibrator(
         engine.art.boosters,
         build_features(calib, engine.tau),
         residual_target(calib),
@@ -194,7 +201,7 @@ def test_9_too_little_calibration_abstains(engine, splits):
     X = build_features(tiny, engine.tau)
     from bondcal.pipeline import fit_calibrator, residual_target
 
-    cal = fit_calibrator(engine.art.boosters, X, residual_target(tiny), engine.cuts, min_n=200)
+    cal, _ = fit_calibrator(engine.art.boosters, X, residual_target(tiny), engine.cuts, min_n=200)
     art = copy.copy(engine.art)
     art.calibrator = cal
     small = PricingEngine(art)

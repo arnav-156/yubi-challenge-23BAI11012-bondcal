@@ -91,3 +91,38 @@ def test_coverage_band_widens_for_clustering_and_calibration_noise():
     both = coverage_band(0.95, 37_000, se_cluster=0.003, n_cal=50_000)
     assert both[0] < clustered[0] < plain[0]  # lower edge only ever moves out
     assert coverage_band(0.95, 37_000, se_cluster=0.0001) == plain  # binomial is the floor
+
+
+def test_normalized_scores_scale_with_raw_width_and_roundtrip():
+    rng = np.random.default_rng(2)
+    n = 4000
+    width = rng.uniform(0.1, 3.0, n)  # heteroscedastic: noise proportional to the raw width
+    y = rng.normal(size=n) * width
+    pairs = {0.8: (-0.5 * width, 0.5 * width)}
+    tiers = np.ones(n, dtype=int)
+    cal = MondrianCalibrator.fit(pairs, y, tiers, min_n=10, normalized=True)
+    sc = cal.scale(*pairs[0.8])
+    lo, hi = pairs[0.8][0] - cal.q_hat(0.8, 1) * sc, pairs[0.8][1] + cal.q_hat(0.8, 1) * sc
+    hit = (y >= lo) & (y <= hi)
+    assert abs(hit.mean() - 0.8) < 0.02
+    narrow, wide = width < 1.0, width > 2.0  # conditional coverage holds at both ends
+    assert abs(hit[narrow].mean() - 0.8) < 0.04 and abs(hit[wide].mean() - 0.8) < 0.04
+    back = MondrianCalibrator.from_arrays(cal.to_arrays())
+    assert back.normalized and back.q_hat(0.8, 1) == cal.q_hat(0.8, 1)
+    assert cal.scale(np.array([1.0]), np.array([1.0]))[0] > 0  # zero width floored, never 0
+
+
+def test_ood_rows_get_their_own_cell():
+    # five cells: T0..T3 plus OOD; a small OOD cell merges with its neighbour T0
+    assert merge_groups(np.array([500, 500, 500, 500, 500]), 200) == [(1,), (2,), (3,), (0,), (4,)]
+    assert merge_groups(np.array([500, 500, 500, 500, 50]), 200) == [(1,), (2,), (3,), (0, 4)]
+    rng = np.random.default_rng(4)
+    n = 3000
+    cells = np.where(rng.random(n) < 0.2, 4, 1)
+    y = rng.normal(size=n) * np.where(cells == 4, 3.0, 1.0)  # OOD rows are noisier
+    cal = MondrianCalibrator.fit({0.8: (np.zeros(n), np.zeros(n))}, y, cells, min_n=100)
+    assert cal.q_hat(0.8, 4) > 2 * cal.q_hat(0.8, 1)
+    tiers, ood = np.array([1, 2]), np.array([True, False])
+    assert cal.cells(tiers, ood).tolist() == [4, 2]
+    legacy = MondrianCalibrator(cal.levels, cal.group_of_tier[:4], cal.scores, cal.tier_counts[:4])
+    assert legacy.cells(tiers, ood).tolist() == [1, 2]  # pre-D41 artifacts: no OOD cell

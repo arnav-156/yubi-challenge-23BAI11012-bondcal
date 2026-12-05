@@ -11,18 +11,19 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from bondcal.conformal.mondrian import MondrianCalibrator
+from bondcal.conformal.mondrian import OOD_CELL, MondrianCalibrator
 from bondcal.contracts.rows import ID_COL, TARGET_COL
 from bondcal.features.builder import build_features, fit_tau
 from bondcal.features.names import FEATURE_NAMES
 from bondcal.features.tiers import assign_tiers, fit_tier_cuts
 from bondcal.models.quantile_gbm import (
     LEVEL_PAIRS,
+    MEDIAN_IDX,
     QUANTILES,
     predict_quantiles,
     train_quantile_models,
 )
-from bondcal.pricing.ood import fit_ranges
+from bondcal.pricing.ood import fit_ranges, ood_mask
 from bondcal.pricing.postprocess import sort_quantiles
 from bondcal.registry.artifacts import Artifacts, save_artifacts
 
@@ -40,11 +41,29 @@ def data_fingerprint(df: pd.DataFrame, config: dict[str, Any]) -> str:
 
 
 def fit_calibrator(
-    boosters: list, X: np.ndarray, y: np.ndarray, cuts: list[float], min_n: int
-) -> MondrianCalibrator:
+    boosters: list,
+    X: np.ndarray,
+    y: np.ndarray,
+    cuts: list[float],
+    min_n: int,
+    ood_ranges: dict[str, list[float]] | None = None,
+) -> tuple[MondrianCalibrator, list[float]]:
+    """Calibrator plus the percentiles (0..100) of the calibrated 80% interval width on the
+    calibration rows: the reference scale for the per-quote evidence grade."""
     qs, _ = sort_quantiles(predict_quantiles(boosters, X))
     pairs = {lv: (qs[:, LEVEL_PAIRS[lv][0]], qs[:, LEVEL_PAIRS[lv][1]]) for lv in LEVELS}
-    return MondrianCalibrator.fit(pairs, y, assign_tiers(X, cuts), min_n=min_n)
+    ood = ood_mask(X, ood_ranges) if ood_ranges else np.zeros(len(X), bool)
+    tiers = np.where(ood, OOD_CELL, assign_tiers(X, cuts))
+    cal = MondrianCalibrator.fit(pairs, y, tiers, min_n=min_n, normalized=True)
+    q_lo, q_hi = pairs[0.8]
+    q_hat = np.array([cal.q_hat(0.8, c) for c in range(cal.group_of_tier.size)])[tiers] * cal.scale(
+        q_lo, q_hi
+    )
+    med = qs[:, MEDIAN_IDX]
+    width = np.maximum(q_hi + q_hat, med) - np.minimum(q_lo - q_hat, med)
+    width = width[np.isfinite(width)]
+    grid = np.quantile(width, np.linspace(0, 1, 101)).tolist() if width.size else []
+    return cal, grid
 
 
 def train_and_calibrate(
@@ -62,7 +81,10 @@ def train_and_calibrate(
     X_tr = build_features(train, tau)
     cuts = fit_tier_cuts(X_tr)
     boosters = train_quantile_models(X_tr, residual_target(train), train[ID_COL].to_numpy(), model_params)
-    calibrator = fit_calibrator(boosters, build_features(calib, tau), residual_target(calib), cuts, min_n)
+    ranges = fit_ranges(X_tr)
+    calibrator, width_grid = fit_calibrator(
+        boosters, build_features(calib, tau), residual_target(calib), cuts, min_n, ranges
+    )
     card: dict[str, Any] = {
         "trained_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "data_fingerprint": data_fingerprint(train, config),
@@ -72,12 +94,13 @@ def train_and_calibrate(
         "tau": tau,
         "tier_cuts": cuts,
         "tier_cuts_seconds": [float(np.expm1(c)) for c in cuts],
-        "ood_ranges": fit_ranges(X_tr),
+        "ood_ranges": ranges,
         "feature_names": FEATURE_NAMES,
         "quantiles": list(QUANTILES),
         "levels": list(LEVELS),
         "calib_tier_counts": calibrator.tier_counts.tolist(),
         "calib_groups": calibrator.group_of_tier.tolist(),
+        "width80_percentiles": width_grid,
         "best_iterations": [b.current_iteration() for b in boosters],
     }
     if out_dir is not None:

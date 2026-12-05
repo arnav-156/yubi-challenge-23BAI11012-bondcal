@@ -57,19 +57,15 @@ Response 200:
 ```json
 {
   "request_id": "0e39bf7a-…",
-  "model_version": "825761126a26",
-  "point_price": 98.787761,
-  "intervals": [{"level": 0.8, "lower": 98.086998, "upper": 99.375427},
-                {"level": 0.95, "lower": 97.630757, "upper": 99.74449}],
+  "model_version": "f6e71b18f0df",
+  "point_price": 98.776499,
+  "intervals": [{"level": 0.8, "lower": 98.176501, "upper": 99.244806}, {"level": 0.95, "lower": 97.772238, "upper": 99.673658}],
   "liquidity_tier": "T1",
   "calibration": {"method": "mondrian_cqr", "adaptive": true, "alpha_t": {"0.8": 0.2, "0.95": 0.05}},
-  "flags": {"ood": false, "ood_features": [], "abstained": false, "abstain_reason": null,
-            "crossing_fixed": false, "tier_merged": false},
-  "explanation": {"reference_price": 98.2, "predicted_residual": 0.587761,
-                  "top_features": [{"name": "res_1", "contribution": 0.741502, "value": 0.5},
-                                   {"name": "res_decay", "contribution": 0.320571, "value": 0.39},
-                                   {"name": "last_vs_ref", "contribution": 0.237097, "value": 0.35}]},
-  "latency_ms": 11.157
+  "flags": {"ood": false, "ood_features": [], "abstained": false, "abstain_reason": null, "crossing_fixed": false, "tier_merged": false},
+  "confidence": {"evidence": "strong", "width_percentile": 29.8, "seconds_since_last_trade": 86400.0, "history_trades": 2, "same_type_history": false},
+  "explanation": {"reference_price": 98.2, "reference_yield_pct": 7.0665, "fair_yield_pct": 6.9644, "spread_vs_curve_bp": -10.22, "modified_duration": 5.7264, "dv01": 0.056563, "predicted_residual": 0.576499, "top_features": [{"name": "res_1", "contribution": 0.795603, "value": 0.5}, {"name": "res_decay", "contribution": 0.303034, "value": 0.5}, {"name": "last_vs_ref", "contribution": 0.177928, "value": 0.35}]},
+  "latency_ms": 11.0
 }
 ```
 
@@ -83,6 +79,21 @@ Response 200:
   about 4 ms on the 250-tree sample model, and about 59 ms on the real-data model.
 - **`top_features[].value`** is the feature's value; `null` means missing. A missing value can
   carry attribution, for example `res_1` on a bond with no history.
+- **`confidence`** gives liquidity-aware diagnostics (D39):
+  - `evidence` is `strong`, `moderate` or `weak`. It comes from the quote's calibrated 80% width
+    ranked against the calibration set: up to the 50th percentile is strong, up to the 90th
+    moderate, and beyond that weak. Any OOD feature caps it at weak. It is a descriptive label, not
+    a probability; held-out error and coverage per grade are in MODEL_EVALUATION.md.
+  - `width_percentile` is that rank (0–100). The other fields are the inputs that drive it:
+    `seconds_since_last_trade`, `history_trades`, and `same_type_history` (whether a previous
+    trade of the same type exists).
+  - Abstained quotes have `evidence: null`.
+- **Fixed-income view in `explanation`** (semiannual bullet-bond approximation; accrued interest
+  and call options are ignored; `null` when no yield solves):
+  - `reference_yield_pct`: the yield of the curve price.
+  - `fair_yield_pct`: the yield of the point price.
+  - `spread_vs_curve_bp`: their difference. Positive means the bond is cheap to the curve.
+  - `modified_duration`, and `dv01`: the price change per 100 par for a 1 bp yield move.
 
 ## `POST /v1/price/batch`
 

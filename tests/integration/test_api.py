@@ -1,6 +1,8 @@
 import copy
 import json
 
+import pytest
+
 from tests.conftest import SAMPLE_REQUEST
 
 
@@ -186,3 +188,20 @@ def test_price_explain_can_be_skipped(make_client):
     )
     assert len(full["explanation"]["top_features"]) == 3 and fast["explanation"]["top_features"] == []
     assert fast["point_price"] == full["point_price"]
+
+
+def test_price_reports_evidence_and_fixed_income_view(make_client):
+    body = make_client(adaptive=False).post("/v1/price", json=SAMPLE_REQUEST).json()
+    conf, ex = body["confidence"], body["explanation"]
+    assert conf["evidence"] in {"strong", "moderate", "weak"}
+    assert 0.0 <= conf["width_percentile"] <= 100.0
+    assert conf["history_trades"] == len(SAMPLE_REQUEST["history"])
+    assert conf["seconds_since_last_trade"] == pytest.approx(
+        min(h["seconds_ago"] for h in SAMPLE_REQUEST["history"]), rel=1e-4
+    )
+    # price above the curve <=> yield below the curve's yield (negative spread), and DV01 > 0
+    rich = body["point_price"] > ex["reference_price"]
+    assert (ex["spread_vs_curve_bp"] < 0) == rich and ex["dv01"] > 0
+    assert ex["fair_yield_pct"] == pytest.approx(
+        ex["reference_yield_pct"] + ex["spread_vs_curve_bp"] / 100, abs=1e-3
+    )

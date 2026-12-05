@@ -14,7 +14,7 @@ tier**. It also returns OOD and abstain flags, and per-prediction attributions.
 
 ```bash
 make run      # build the Docker image, then train → calibrate → evaluate on sample data; exit ≠ 0 if an invariant fails
-make test     # 72 tests: invariant suite (BLUEPRINT §11.2), hypothesis property tests, API/DB/CLI integration
+make test     # 75 tests: invariant suite (BLUEPRINT §11.2), hypothesis property tests, API/DB/CLI integration
 make serve    # API + UI on http://127.0.0.1:8000  (Swagger at /docs)
 ```
 
@@ -28,24 +28,36 @@ and the test set was read once. Details: [MODEL_EVALUATION.md](MODEL_EVALUATION.
 
 | Tier | Trades | **bondcal wMAE** | Best rule baseline | Lift | Coverage 80% | Coverage 95% | Median 95% width |
 |---|---:|---:|---|---:|---|---|---:|
-| all | 134,828 | **0.699** | 1.120 (last trade) | **+37.6%** | 0.794 [0.788, 0.799] | 0.947 [0.944, 0.950] | 1.81 |
-| T1 (most liquid) | 43,570 | **0.241** | 0.372 (last trade) | +35.3% | 0.795 | 0.948 | 1.11 |
-| T2 | 41,171 | **0.401** | 0.650 (curve + decayed residual) | +38.3% | 0.790 | 0.946 | 1.82 |
-| T3 (least liquid) | 50,087 | **0.724** | 1.145 (curve price) | +36.8% | 0.795 | 0.947 | 2.57 |
+| all | 134,828 | **0.693** | 1.120 (last trade) | **+38.1%** | 0.795 [0.791, 0.800] | 0.948 [0.945, 0.950] | 1.79 |
+| T1 (most liquid) | 43,570 | **0.241** | 0.372 (last trade) | +35.2% | 0.795 | 0.950 | 1.10 |
+| T2 | 41,171 | **0.396** | 0.650 (curve + decayed residual) | +39.1% | 0.790 | 0.944 | 1.80 |
+| T3 (least liquid) | 50,087 | **0.719** | 1.145 (curve price) | +37.2% | 0.800 | 0.948 | 2.58 |
 
-- **Coverage CIs** are bond-level bootstraps. Raw LightGBM quantiles covered only 0.767 / 0.936.
-- **Calibration:** Mondrian CQR brings every tier inside its acceptance band.
-- **Failure cases:** the 80% level is 0.6 points under target, long maturities are under-covered
-  (10–20y: 0.778 / 0.937), and OOD-flagged quotes have 2.4× the error. All are documented in
-  MODEL_EVALUATION.md.
-- **Experiments on validation, paired bond-bootstrap test:**
-  - Side-specific history features plus a larger tree budget beat the original pipeline
-    significantly in every tier (wMAE 0.7134 → 0.6997).
-  - Weighted training, bigger trees, stronger regularisation and higher learning rates did not.
-- **Latency on real data:** the accurate model has 3,394 trees in its median booster.
-  - A quote with TreeSHAP takes 64 ms (p50).
-  - `POST /v1/price?explain=false` takes 9.4 ms.
-  - A 1,000-quote batch takes 108 ms.
+- **Coverage CIs** are bond-level bootstraps. Raw LightGBM quantiles covered only 0.766 / 0.936.
+- **Calibration:** normalized Mondrian CQR, with cells for each liquidity tier plus an OOD cell
+  (D38, D41), brings every tier inside its acceptance band. Its interval score is lower than the
+  previous additive version in every tier. OOD coverage went from 0.768 / 0.932 to 0.806 / 0.946,
+  and 10–20y maturities from 0.778 / 0.937 to 0.796 / 0.944.
+- **Evidence grade per quote** (strong / moderate / weak, D39):
+  - It separates well-supported prices from weakly supported ones: test MAE is
+    0.14 / 0.46 / 0.93.
+  - Coverage stays near nominal in every grade.
+- **Fixed-income explanation:** each quote reports its fair yield, its spread to the curve in bp,
+  its modified duration and its DV01, next to the TreeSHAP attributions.
+- **Failure cases:** short maturities and low coupons are slightly under-covered at 80%
+  (0.781 / 0.783), and OOD quotes have 2.3× the error. All are documented in MODEL_EVALUATION.md.
+- **Experiments on validation, paired bond-bootstrap test** (E0–E10 in EXPERIMENT_LOG.md):
+  - Kept: side-specific history, a larger tree budget, and fixed-income features (wMAE
+    0.7134 → 0.6959).
+  - Rejected on evidence:
+    - XGBoost and CatBoost (worse in T1/T2).
+    - A spread-space target (worse in every tier).
+    - A 3-model average: +0.3%, for two new dependencies and ~3× latency.
+    - Weighted training, bigger trees and higher learning rates.
+- **Latency on real data** (median booster: 3,392 trees):
+  - A quote with TreeSHAP takes 67 ms (p50).
+  - `POST /v1/price?explain=false` takes 4.4 ms.
+  - A 1,000-quote batch takes 267 ms.
 
 Reproduce (needs your own Kaggle account with the competition rules accepted):
 ```bash
@@ -62,21 +74,21 @@ correctness; the real-data results are above.
 
 | Tier | n | Model | Last trade | Reference | Ref + last residual | Ref + decayed residual | Lift vs best baseline |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| all | 12,583 | **0.930** | 1.849 | 2.197 | 1.064 | 1.043 | **+10.8%** |
-| T0 (no history) | 300 | **2.004** | 2.197 | 2.197 | 2.197 | 2.197 | +8.8% |
+| all | 12,583 | **0.931** | 1.849 | 2.197 | 1.064 | 1.043 | **+10.7%** |
+| T0 (no history) | 300 | **1.995** | 2.197 | 2.197 | 2.197 | 2.197 | +9.2% |
 | T1 (most liquid) | 4,260 | 0.421 | **0.411** | 2.119 | 0.489 | 0.536 | −2.2% |
-| T2 | 4,278 | **0.648** | 0.973 | 1.986 | 0.738 | 0.691 | +6.1% |
-| T3 (least liquid) | 3,745 | **1.057** | 2.531 | 2.318 | 1.218 | 1.196 | +11.6% |
+| T2 | 4,278 | **0.646** | 0.973 | 1.986 | 0.738 | 0.691 | +6.5% |
+| T3 (least liquid) | 3,745 | **1.060** | 2.531 | 2.318 | 1.218 | 1.196 | +11.3% |
 
 **Interval coverage on held-out bonds (target 0.80 / 0.95)**
 
 | Tier | 80%: raw quantiles → **conformal** | median width | 95%: raw → **conformal** | median width |
 |---|---|---:|---|---:|
-| all | 0.760 → **0.794** | 1.80 | 0.922 → **0.947** | 3.19 |
-| T0 | 0.793 → **0.790** | 5.03 | 0.950 → **0.947** | 9.25 |
-| T1 | 0.753 → **0.782** | 1.06 | 0.939 → **0.944** | 2.07 |
-| T2 | 0.770 → **0.805** | 1.79 | 0.922 → **0.946** | 3.00 |
-| T3 | 0.754 → **0.795** | 2.96 | 0.902 → **0.951** | 5.04 |
+| all | 0.759 → **0.811** | 1.88 | 0.920 → **0.947** | 3.09 |
+| T0 | 0.753 → **0.807** | 5.24 | 0.947 → **0.947** | 9.53 |
+| T1 | 0.762 → **0.809** | 1.16 | 0.933 → **0.943** | 2.01 |
+| T2 | 0.766 → **0.806** | 1.80 | 0.917 → **0.947** | 2.94 |
+| T3 | 0.747 → **0.818** | 3.09 | 0.906 → **0.951** | 5.02 |
 
 Every tier and level falls inside its acceptance band (D17, D35). Plots:
 [calibration curve](reports/calibration_curve.png), [coverage by tier](reports/coverage_by_tier.png),
@@ -86,12 +98,12 @@ Every tier and level falls inside its acceptance band (D17, D35). Plots:
 
 | 95% interval | before shift | after shift | last 5,000 trades |
 |---|---:|---:|---:|
-| static conformal | 0.945 | 0.866 | 0.852 |
-| adaptive (ACI, γ = 0.005) | 0.949 | **0.946** | **0.943** |
+| static conformal | 0.946 | 0.877 | 0.871 |
+| adaptive (ACI, γ = 0.005) | 0.949 | **0.946** | **0.942** |
 
-ACI abstains on 1.6% of post-shift quotes (1.8% of the last 5,000), where the needed quantile
+ACI abstains on 1.8% of post-shift quotes (2.5% of the last 5,000), where the needed quantile
 exceeds every calibration score. Following Gibbs–Candès, these infinite intervals count as covered.
-Over answered quotes alone, coverage in the last 5,000 is 0.942. Invariant 11 also requires that
+Over answered quotes alone, coverage in the last 5,000 is 0.941. Invariant 11 also requires that
 ACI abstains on no more than 10% of the final window, so it cannot pass by abstaining.
 Plot: [reports/drift.png](reports/drift.png).
 
@@ -99,15 +111,16 @@ Plot: [reports/drift.png](reports/drift.png).
 
 | Metric | Measured | Target |
 |---|---:|---:|
-| Engine, single request incl. TreeSHAP: p50 / p95 / p99 | 6.6 / 8.6 / 10.8 ms | p95 < 10 ms |
-| Engine, 1,000-bond batch (no SHAP) | 72 ms | < 250 ms |
-| HTTP `/v1/price` incl. validation and audit insert: p50 / p95 | 10.5 / 12.7 ms | — |
-| HTTP `/v1/price/batch`, 1,000 items | 230 ms | — |
+| Engine, single request incl. TreeSHAP: p50 / p95 / p99 | 7.7 / 11.1 / 13.8 ms | p95 < 10 ms (**missed**: 10.1–11.1 over three runs) |
+| Engine, single request with `explain=false`: p50 / p95 | 2.5 / 4.3 ms | — |
+| Engine, 1,000-bond batch (no SHAP) | 84 ms | < 250 ms |
+| HTTP `/v1/price` incl. validation and audit insert: p50 / p95 | 11.0 / 15.0 ms | — |
+| HTTP `/v1/price/batch`, 1,000 items | 227 ms | — |
 | `bondcal run-all` (native / in Docker) | 16 s / 29 s | — |
 | `make run` from cold, no layer cache (Docker Desktop on Windows) | ≈ 2 min 40 s | ≤ 3 min |
 | Image size | 564 MB | — |
 
-About 4 ms of every single quote is TreeSHAP. The real-data model is much larger. Its latency, and the `?explain=false` option, are covered in [MODEL_EVALUATION.md](MODEL_EVALUATION.md).
+About 4 ms of every single quote is TreeSHAP; the 43 features and the yield solve add about 1 ms. The real-data model is much larger. Its latency, and the `?explain=false` option, are covered in [MODEL_EVALUATION.md](MODEL_EVALUATION.md).
 
 ## How it works
 

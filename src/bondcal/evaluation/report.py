@@ -150,8 +150,11 @@ def calibration_curve(engine: PricingEngine, res: dict, y: np.ndarray) -> dict[s
         base = 0.8 if nominal <= 0.875 else 0.95
         lo_i, hi_i = LEVEL_PAIRS[base]
         q_hat = np.array(
-            [conformal_quantile(cal.scores[(base, int(cal.group_of_tier[t]))], 1 - nominal) for t in range(4)]
-        )[tiers]
+            [
+                conformal_quantile(cal.scores[(base, int(g))], 1 - nominal)
+                for g in cal.group_of_tier  # per calibration cell
+            ]
+        )[res["cell"]] * cal.scale(qs[:, lo_i], qs[:, hi_i])
         lo = np.minimum(ref + qs[:, lo_i] - q_hat, point)
         hi = np.maximum(ref + qs[:, hi_i] + q_hat, point)
         for g, m in _groups(tiers).items():
@@ -211,9 +214,10 @@ def drift_study(
     # output) get no interval and no ACI update, as in the API.
     keep = ~res["abstained"]
     y = late[TARGET_COL].to_numpy(dtype=float)[keep]
-    cal, tiers, qs, ref = (
+    cal, tiers, cells, qs, ref = (
         engine.art.calibrator,
         res["tier"][keep],
+        res["cell"][keep],
         res["quantiles"][keep],
         res["reference"][keep],
     )
@@ -238,7 +242,7 @@ def drift_study(
         aci_inf = np.zeros(y.size, bool)
         for i in range(y.size):  # sequential: each interval uses alpha_t before seeing y_i
             t = int(tiers[i])
-            q_hat = cal.q_hat(lv, t, alpha[t])
+            q_hat = cal.q_hat(lv, int(cells[i]), alpha[t]) * float(cal.scale(qs[i, lo_i], qs[i, hi_i]))
             aci_inf[i] = not np.isfinite(q_hat)  # served as an abstention; trivially covers
             lo = min(ref[i] + qs[i, lo_i] - q_hat, point[i])
             hi = max(ref[i] + qs[i, hi_i] + q_hat, point[i])

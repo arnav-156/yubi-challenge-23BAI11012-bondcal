@@ -36,6 +36,22 @@ See the decision log in `docs/DECISIONS.md`.
 - Rejected on evidence: weighted training (E1), 127 leaves (E5), stronger regularisation (E6), and a
   higher learning rate (E7/E8). See `EXPERIMENT_LOG.md`.
 
+## Optimization phase (2026-12-05/06)
+- **Audit:** `scripts/cache_dev.py` trains once on the dev split and caches quantiles.
+  `scripts/audit_dev.py` writes `reports/kaggle/audit.json`. The biggest weakness it found:
+  additive CQR over-covered narrow quotes and under-covered wide, long-maturity, high-coupon and
+  OOD quotes.
+- **Adopted:**
+  - D38: normalized CQR.
+  - D39: evidence grade in `confidence`.
+  - D40: fixed-income features and the yield/spread/DV01 explanation.
+  - D41: an OOD calibration cell.
+  - Artifacts from an older feature set are refused at load (retrain).
+- **Rejected on evidence:** spread-space target; XGBoost; CatBoost; 3-model average (cost);
+  tier × maturity Mondrian.
+- Scripts: `uq_experiments.py` (calibration variants), `model_families.py` (needs `uv run --with
+  xgboost --with catboost`), `test_slices.py` (held-out slice report).
+
 ## Rules to keep
 - **Test isolation:** never use the outer test split for decisions. Use
   `scripts/experiment.py` and `scripts/compare.py`, which score on validation only.

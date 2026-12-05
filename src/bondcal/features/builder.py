@@ -100,8 +100,40 @@ def build_features(df: pd.DataFrame, tau: float) -> np.ndarray:
     for name, code in (("res_last_dealer", 4), ("res_last_buy", 3), ("res_last_sell", 2)):
         put(name, _first_where(res, present & (tt == code)))
 
+    # fixed-income transforms of the reference (curve) price: yield, duration, spread-space residuals
+    ytm, dur = yield_and_duration(
+        ref, df["current_coupon"].to_numpy(dtype=float), df["time_to_maturity"].to_numpy(dtype=float)
+    )
+    put("ytm_ref", ytm * 100.0)
+    put("mod_duration", dur)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        bp = -1e4 / (dur * ref)  # price points -> spread bp vs the curve (rich = negative)
+        put("spread_last_bp", bp * (px[:, 0] - ref))
+        put("spread_same_type_bp", bp * X[:, FEATURE_INDEX["res_same_type"]])
+        put("ref_vol", _nanmean(np.abs(np.diff(np.column_stack([ref, rf]), axis=1))))
+
     X[~np.isfinite(X)] = np.nan
     return X.astype(np.float32)
+
+
+def yield_and_duration(price: np.ndarray, coupon: np.ndarray, years: np.ndarray, iters: int = 30):
+    """Semiannual yield-to-maturity (decimal) and modified duration (years) of a bullet bond
+    priced at `price` (% of par) with annual `coupon` (%), solved by vectorised Newton steps.
+    Fractional periods and accrued interest are ignored (feature-grade accuracy). NaN if unsolved."""
+    n = np.clip(2.0 * years, 1e-3, None)
+    c = coupon / 2.0
+    y = np.clip(coupon / 100.0, 0.005, None)
+    for i in range(iters + 1):
+        d = 1.0 + y / 2.0
+        v = d**-n
+        pv = 2.0 * c * (1.0 - v) / y + 100.0 * v
+        dpv = 2.0 * c * (n * v / (2.0 * d) / y - (1.0 - v) / y**2) - 100.0 * n * v / (2.0 * d)
+        with np.errstate(invalid="ignore"):
+            if i == iters or not np.any(np.abs(pv - price) >= 1e-9 * np.abs(price)):
+                break  # converged (NaN rows never converge but cannot change either)
+        y = np.clip(y - (pv - price) / dpv, 1e-4, 1.0)
+    ok = (np.abs(pv - price) < 1e-4 * price) & (years > 0)
+    return np.where(ok, y, np.nan), np.where(ok, -dpv / price, np.nan)
 
 
 def _first_where(a: np.ndarray, mask: np.ndarray) -> np.ndarray:

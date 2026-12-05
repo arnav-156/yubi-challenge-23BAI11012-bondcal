@@ -164,7 +164,7 @@ async function loadModel() {
       <tr><td>trained</td><td class="num">${esc(m.trained_at)}</td></tr>
       <tr><td>train / calib rows</td><td class="num">${m.train_rows} / ${m.calib_rows}</td></tr>
       <tr><td>tier cuts (time since last trade)</td><td class="num">${cuts}</td></tr>
-      <tr><td>calibration rows T0/T1/T2/T3</td><td class="num">${(m.calib_tier_counts || []).join(" / ")}</td></tr>
+      <tr><td>calibration rows T0/T1/T2/T3/OOD</td><td class="num">${(m.calib_tier_counts || []).join(" / ")}</td></tr>
       <tr><td>test wMAE (model)</td><td class="num">${fmt(met.wmae_model, 4)}</td></tr>
       <tr><td>lift vs best baseline</td><td class="num">${fmt(met.lift_vs_best_baseline_wmae_pct, 2)}% (${esc(met.best_baseline || "")})</td></tr>
       ${covRows}

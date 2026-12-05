@@ -33,6 +33,8 @@ T3 1.1578).
 | E6 | E4 + min_child_samples 400 | 0.7009 | 0.2298 | 0.3825 | 0.7428 | 0.799 / 0.949 | 0.914 / 1.643 | 0.0872 | 3094 | 222 |
 | E7 | E4 at learning rate 0.1 | 0.7034 | 0.2308 | 0.3853 | 0.7452 | 0.798 / 0.949 | 0.919 / 1.674 | 0.0880 | 1184 | 77 |
 | E8 | E4 at learning rate 0.2 | 0.7093 | 0.2338 | 0.3883 | 0.7515 | 0.799 / 0.950 | 0.936 / 1.685 | 0.0890 | 740 | 51 |
+| **E9** | **E4 + fixed-income features** (curve yield, modified duration, spread-space residuals in bp, reference volatility; 43 features) and normalized CQR | **0.6959** | **0.2284** | **0.3766** | **0.7379** | 0.798 / 0.947 | 0.938 / 1.667 | **0.0866** | 2722 | 159 |
+| **E10** | **E9 + OOD calibration cell** (the final configuration) | **0.6959** | **0.2284** | **0.3766** | **0.7379** | 0.798 / 0.947 | 0.938 / 1.666 | **0.0866** | 2722 | 141 |
 
 ## Paired comparisons (Δ wMAE = candidate − base, 95% bond-bootstrap interval)
 
@@ -46,6 +48,11 @@ T3 1.1578).
 | E4 → E6 (stronger regularisation) | [−0.0009, +0.0036] | [−0.0003, +0.0010] | [−0.0003, +0.0015] | [−0.0013, +0.0039] | No gain. Rejected |
 | E4 → E7 (lr 0.1) | [+0.0009, +0.0065] | [+0.0004, +0.0023] | [+0.0021, +0.0048] | [+0.0005, +0.0070] | Worse; half the trees |
 | E4 → E8 (lr 0.2) | [+0.0057, +0.0135] | [+0.0029, +0.0061] | [+0.0049, +0.0084] | [+0.0056, +0.0143] | Worse |
+| E4 → E9 (fixed-income features) | [−0.0070, −0.0005] | [−0.0022, +0.0000] | [−0.0071, −0.0033] | [−0.0073, −0.0000] | **Better overall, T2, T3; neutral T1.** Adopted |
+| E9 → LightGBM on a spread-space target (residual / DV01) | [+0.0013, +0.0141] | [+0.0011, +0.0058] | [+0.0028, +0.0074] | [+0.0004, +0.0150] | Worse everywhere. Rejected |
+| E9 → XGBoost median (same features, early stopping) | [−0.0009, +0.0057] | [+0.0006, +0.0033] | [+0.0004, +0.0025] | [−0.0013, +0.0062] | Worse in T1/T2. Rejected |
+| E9 → CatBoost median | [−0.0014, +0.0076] | [+0.0049, +0.0080] | [+0.0001, +0.0037] | [−0.0017, +0.0081] | Worse in T1/T2. Rejected |
+| E9 → mean of LightGBM + XGBoost + CatBoost | [−0.0045, −0.0001] | [−0.0015, +0.0001] | [−0.0024, −0.0008] | [−0.0050, +0.0000] | Better by 0.3%, for two new dependencies and ~3× scoring and SHAP cost. Rejected on cost |
 
 ## What each experiment taught
 - **E1, weights:** training on the evaluation weights shrinks the effective sample size (weights
@@ -64,14 +71,46 @@ T3 1.1578).
 - **Coverage:** every run kept 80/95 coverage at 0.798–0.803 / 0.948–0.953 on validation.
   Conformal calibration does its job whatever the point model is.
 
+## Calibration experiments (boosters fixed, only the conformal step changes)
+`scripts/cache_dev.py` trains the E4 configuration once on train_e and caches raw quantiles for
+calib and val. `scripts/uq_experiments.py` then compares calibration rules in seconds
+(`reports/kaggle/uq_experiments.json`). "Conditional error" is the mean absolute gap between
+coverage and nominal over 9 slice families (tier, raw-width decile, maturity, coupon, trade type,
+callable, curve move, history dispersion, within-bond time third; slices ≥ 1,000 rows).
+
+| Variant | Coverage 80 / 95 | Interval score 80 / 95 | Conditional error 80 / 95 | Δ interval score 95 vs U0 (95% CI) |
+|---|---|---|---|---|
+| U0 additive CQR per tier (previous) | 0.798 / 0.949 | 1.808 / 2.975 | 0.0109 / 0.0066 | — |
+| **U1 normalized CQR per tier** | 0.800 / 0.950 | 1.807 / 2.965 | **0.0071 / 0.0045** | **[−0.0160, −0.0051]** |
+| U2 additive, tier × maturity | 0.800 / 0.950 | 1.808 / 2.973 | 0.0095 / 0.0053 | [−0.0119, +0.0064] |
+| U3 normalized, tier × maturity | 0.800 / 0.950 | 1.808 / 2.966 | 0.0081 / 0.0047 | [−0.0195, +0.0005] |
+| U4 normalized, one group | 0.800 / 0.950 | 1.807 / 2.968 | 0.0075 / 0.0050 | [−0.0115, −0.0035] |
+| **U5 = U1 + OOD cell** | 0.800 / 0.950 (OOD rows 0.820 / 0.950, was 0.801 / 0.941) | 1.807 / 2.962 | — | vs U1: [−0.0049, −0.0009] |
+
+- **Why U1 works:** the additive correction adds one constant per tier, so narrow quotes got
+  relatively too much (narrowest width decile: 80% coverage 0.846) and wide ones too little
+  (0.77–0.79). Scaling the correction by the row's own raw width removes most of that.
+- **Evidence grades (validation, U1):** strong / moderate / weak hold 47% / 42% / 11% of rows,
+  with MAE 0.14 / 0.46 / 0.95 and 80% coverage 0.795 / 0.802 / 0.811. The grade tells the user
+  how well supported a price is, while the intervals stay valid in every grade.
+
 ## Adopted
-E4: side-specific features in `src/bondcal/features/` (now 38 features) and `n_estimators = 4000`
-in `configs/full.toml`. The synthetic `sample` profile keeps its 250-tree budget for the
-3-minute Docker run.
+- **E4:** side-specific features and `n_estimators = 4000` in `configs/full.toml`.
+- **E9/E10:** fixed-income features (43 in total), normalized CQR (D38), the evidence grade
+  (D39) and the OOD calibration cell (D41). The synthetic `sample` profile keeps its 250-tree
+  budget for the 3-minute Docker run.
+- Model-family script: `uv run --with xgboost --with catboost python scripts/model_families.py
+  lgb|lgb_bp|xgb|cat` (XGBoost 3.4.1, CatBoost 1.2.10; experiment-only, not project
+  dependencies). Each family uses the same features, early-stopping bonds and 4,000-round budget.
 
 ## Not tried, and why
-- **Different model families (NN, QRF):** the blueprint fixes LightGBM quantiles (D4), and the
-  coverage guarantee comes from conformal calibration, whatever the model.
+- **Neural nets, quantile forests:** XGBoost and CatBoost (closest alternatives on tabular data)
+  did not beat LightGBM; the coverage guarantee comes from conformal calibration whatever the model.
+- **Comparable-bond valuation and issuer/rating effects:** the data has no issuer, sector,
+  rating or calendar time, so "comparable bonds trading at the same moment" cannot be built
+  without leakage. The closest proxies (coupon, maturity, callability) are already features.
+- **Hyperparameter search beyond E5–E8:** leaves, leaf size and learning rate were all saturated
+  or worse; a wider search would be tuning noise on one validation split.
 - **Target winsorising:** quantile loss is already robust to the tails, and dropping hard rows
   would flatter the metrics.
 - **Tuning on test, or seed-averaging to chase test noise:** excluded by design.

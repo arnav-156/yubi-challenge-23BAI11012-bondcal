@@ -79,3 +79,23 @@ The raw files are write-protected and never modified. The processed file is dete
 - **Rows of one bond are strongly correlated,** so a binomial coverage band built on 37k rows
   is far too tight. The acceptance band now adds the bond-bootstrap variance and the
   calibration-set variance (decision D35).
+
+## Baseline audit of the adopted model (validation; `scripts/audit_dev.py` → `reports/kaggle/audit.json`)
+- **Time order:** within a bond, file order is time order (100% of validation rows chain to the
+  previous row's price). Coverage is stable across each bond's first, middle and last third;
+  errors fall as history fills in.
+- **Error distribution:** median absolute error 0.17 points, 99.9th percentile 6.0. Skew −1.5,
+  excess kurtosis 118. The top 1% of rows by weighted error carry 42% of it.
+- **Generalization:** wMAE is 0.671 on the calibration bonds and 0.700 on the validation bonds,
+  both out of sample. The gap is bond-set variance (a few heavy bonds), not overfitting.
+- **Uncertainty vs error:** the Spearman correlation between 80% width and absolute error is
+  0.66, but additive CQR mis-allocated width:
+  - the narrowest width decile was over-covered (0.846 at 80%);
+  - mid deciles, 20y+ maturities, coupons above 9%, large curve moves and dispersed histories
+    were under-covered.
+  This motivated normalized CQR and the OOD cell (D38, D41).
+- **Importance (mean |SHAP|, median model):** last trade vs curve, the most recent same-type
+  residual, trade side and size, decayed residual, and time since the last trade. Static terms
+  (coupon, maturity, callable) matter little once history is known.
+- **Not available:** issuer, sector, rating and calendar time. Credit can only be proxied by
+  coupon.

@@ -25,13 +25,19 @@ def fit_ranges(X: np.ndarray) -> dict[str, list[float]]:
     return ranges
 
 
-def ood_features(X: np.ndarray, ranges: dict[str, list[float]]) -> list[list[str]]:
-    names = list(ranges)
-    if not names:
-        return [[] for _ in range(len(X))]
+def _outside(X: np.ndarray, ranges: dict[str, list[float]]) -> tuple[list[str], np.ndarray]:
+    names = [n for n in ranges if n in FEATURE_INDEX]
     cols = X[:, [FEATURE_INDEX[n] for n in names]].astype(float)
     lo = np.array([ranges[n][0] for n in names])
     hi = np.array([ranges[n][1] for n in names])
     with np.errstate(invalid="ignore"):
-        out = np.isfinite(cols) & ((cols < lo) | (cols > hi))
+        return names, np.isfinite(cols) & ((cols < lo) | (cols > hi))
+
+
+def ood_mask(X: np.ndarray, ranges: dict[str, list[float]]) -> np.ndarray:
+    return _outside(X, ranges)[1].any(axis=1)
+
+
+def ood_features(X: np.ndarray, ranges: dict[str, list[float]]) -> list[list[str]]:
+    names, out = _outside(X, ranges)
     return [[names[j] for j in np.flatnonzero(row)] for row in out]

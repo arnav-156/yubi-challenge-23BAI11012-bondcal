@@ -40,7 +40,7 @@ def main(base: str, cand: str, reps: int = 2000) -> None:
             f"{g:>4}: wMAE {base_w:.4f} -> {sb.sum() / sw.sum():.4f}  "
             f"diff 95% CI [{lo:+.4f}, {hi:+.4f}]  {verdict}"
         )
-    for lv in (80, 95):
+    for lv in [v for v in (80, 95) if f"hi{v}" in a and f"hi{v}" in b]:
         wa, wb = np.median((a[f"hi{lv}"] - a[f"lo{lv}"])[ok]), np.median((b[f"hi{lv}"] - b[f"lo{lv}"])[ok])
         print(f"median width {lv}%: {wa:.4f} -> {wb:.4f}")
 

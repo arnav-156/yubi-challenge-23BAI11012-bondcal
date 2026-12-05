@@ -11,7 +11,8 @@ import pandas as pd
 
 from bondcal.contracts.api import PriceRequest
 from bondcal.contracts.rows import CANONICAL_COLS, N_HIST, TRADE_TYPE_CODES
-from bondcal.features.builder import build_features
+from bondcal.features.builder import build_features, yield_and_duration
+from bondcal.features.names import FEATURE_INDEX
 from bondcal.features.tiers import TIER_LABELS, assign_tiers
 from bondcal.models.quantile_gbm import LEVEL_PAIRS, MEDIAN_IDX, predict_quantiles
 from bondcal.pricing.explain import top_contributions
@@ -76,6 +77,8 @@ class PricingEngine:
         ref = df["curve_based_price"].to_numpy(dtype=float)
         point = ref + qs[:, MEDIAN_IDX]
         cal = self.art.calibrator
+        ood = ood_features(X, self.ood_ranges)
+        cells = cal.cells(tiers, np.array([bool(o) for o in ood], dtype=bool))
 
         bounds = {}
         alphas: dict[float, np.ndarray] = {}
@@ -83,14 +86,14 @@ class PricingEngine:
             lo_i, hi_i = LEVEL_PAIRS[lv]
             q_hat = np.empty(len(df))
             a_used = np.full(len(df), 1.0 - lv)
-            for t in range(len(TIER_LABELS)):
-                m = tiers == t
-                if not m.any():
-                    continue
+            # ACI state is kept per liquidity tier and applied to the row's calibration cell
+            for c, t in {(int(c), int(t)) for c, t in zip(cells, tiers, strict=True)}:
+                m = (cells == c) & (tiers == t)
                 a = alpha_fn(TIER_LABELS[t], lv) if alpha_fn else None
-                q_hat[m] = cal.q_hat(lv, t, a)
+                q_hat[m] = cal.q_hat(lv, c, a)
                 if a is not None:
                     a_used[m] = a
+            q_hat = q_hat * cal.scale(qs[:, lo_i], qs[:, hi_i])
             bounds[lv] = (ref + qs[:, lo_i] - q_hat, ref + qs[:, hi_i] + q_hat)
             alphas[lv] = a_used
         bounds = contain_and_nest(point, bounds)
@@ -106,9 +109,14 @@ class PricingEngine:
         }
         point = np.where(ok, point, np.nan)
         bounds = {lv: (np.where(ok, lo, np.nan), np.where(ok, hi, np.nan)) for lv, (lo, hi) in bounds.items()}
+        col = lambda name: X[:, FEATURE_INDEX[name]].astype(float)  # noqa: E731
+        fair_ytm, _ = yield_and_duration(
+            point, df["current_coupon"].to_numpy(dtype=float), df["time_to_maturity"].to_numpy(dtype=float)
+        )
 
         out: dict[str, Any] = {
             "tier": tiers,
+            "cell": cells,
             "point": point,
             "bounds": bounds,
             "alpha": alphas,
@@ -116,16 +124,39 @@ class PricingEngine:
             "quantiles": qs,
             "reference": ref,
             "crossing_fixed": crossing,
-            "tier_merged": np.array([cal.is_merged(int(t)) for t in tiers], dtype=bool),
+            "tier_merged": np.array([cal.is_merged(int(c)) for c in cells], dtype=bool),
             "abstain_reason": reason,
             "abstained": ~ok,
             "audit_point": audit_point,
             "audit_bounds": audit_bounds,
-            "ood_features": ood_features(X, self.ood_ranges),
+            "ood_features": ood,
+            **self._evidence(bounds, ood),
+            "seconds_since_last": np.expm1(col("log_dt_last")),
+            "n_hist": col("n_hist"),
+            "same_type": np.isfinite(col("res_same_type")),
+            "ref_ytm": col("ytm_ref"),
+            "fair_ytm": fair_ytm * 100.0,
+            "mod_duration": col("mod_duration"),
         }
         if explain:
             out["top_features"] = top_contributions(self.art.boosters[MEDIAN_IDX], X)
         return out
+
+    def _evidence(self, bounds: dict, ood: list[list[str]]) -> dict[str, np.ndarray]:
+        """Evidence grade from the calibrated 80% width, ranked against the calibration rows
+        (percentile <= 50 strong, <= 90 moderate, else weak; any OOD feature caps it at weak).
+        A descriptive label, not a probability: its held-out error and coverage are documented
+        in MODEL_EVALUATION.md (decision D39). None for abstentions and older model cards."""
+        n = len(ood)
+        grid = self.card.get("width80_percentiles") or []
+        if not grid or 0.8 not in bounds:
+            return {"width_pct": np.full(n, np.nan), "evidence": np.full(n, None, dtype=object)}
+        lo, hi = bounds[0.8]
+        pct = np.interp(hi - lo, grid, np.linspace(0.0, 100.0, len(grid)))
+        grade = np.select([pct <= 50.0, pct <= 90.0], ["strong", "moderate"], "weak").astype(object)
+        grade[np.array([bool(o) for o in ood])] = "weak"
+        grade[~np.isfinite(hi - lo)] = None
+        return {"width_pct": np.where(np.isfinite(hi - lo), pct, np.nan), "evidence": grade}
 
     def price_requests(
         self, reqs: Sequence[PriceRequest], alpha_fn: AlphaFn | None = None, explain: bool = True
@@ -169,8 +200,24 @@ class PricingEngine:
                         "crossing_fixed": bool(res["crossing_fixed"][i]),
                         "tier_merged": bool(res["tier_merged"][i]),
                     },
+                    "confidence": {
+                        "evidence": res["evidence"][i],
+                        "width_percentile": _opt(res["width_pct"][i], 1),
+                        "seconds_since_last_trade": _opt(res["seconds_since_last"][i], 1),
+                        "history_trades": int(res["n_hist"][i]),
+                        "same_type_history": bool(res["same_type"][i]),
+                    },
                     "explanation": {
                         "reference_price": _r(res["reference"][i]),
+                        "reference_yield_pct": _opt(res["ref_ytm"][i], 4),
+                        "fair_yield_pct": None if abstained else _opt(res["fair_ytm"][i], 4),
+                        "spread_vs_curve_bp": None
+                        if abstained
+                        else _opt((res["fair_ytm"][i] - res["ref_ytm"][i]) * 100.0, 2),
+                        "modified_duration": _opt(res["mod_duration"][i], 4),
+                        "dv01": None
+                        if abstained
+                        else _opt(res["mod_duration"][i] * res["point"][i] / 1e4, 6),
                         "predicted_residual": _r(res["residual"][i])
                         if np.isfinite(res["residual"][i])
                         else None,
@@ -192,6 +239,10 @@ class PricingEngine:
 
 def _r(x: float) -> float:
     return round(float(x), 6)
+
+
+def _opt(x: float, nd: int) -> float | None:
+    return round(float(x), nd) if np.isfinite(x) else None
 
 
 def _f(x: float) -> float | None:

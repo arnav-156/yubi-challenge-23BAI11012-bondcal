@@ -96,6 +96,22 @@ class Explanation(BaseModel):
     reference_price: float
     predicted_residual: float | None
     top_features: list[Contribution]
+    # fixed-income view (semiannual bullet approximation; None when the yield cannot be solved)
+    reference_yield_pct: float | None = None
+    fair_yield_pct: float | None = None
+    spread_vs_curve_bp: float | None = None  # fair yield - curve yield; positive = cheap to curve
+    modified_duration: float | None = None
+    dv01: float | None = None  # price change (per 100 par) for a 1 bp yield move
+
+
+class Confidence(BaseModel):
+    """Liquidity-aware diagnostics. `evidence` is a descriptive grade, not a probability."""
+
+    evidence: Literal["strong", "moderate", "weak"] | None
+    width_percentile: float | None  # calibrated 80% width vs the calibration set, 0-100
+    seconds_since_last_trade: float | None
+    history_trades: int
+    same_type_history: bool
 
 
 class PriceResponse(BaseModel):
@@ -106,6 +122,7 @@ class PriceResponse(BaseModel):
     liquidity_tier: Literal["T0", "T1", "T2", "T3"]
     calibration: Calibration
     flags: Flags
+    confidence: Confidence
     explanation: Explanation
     latency_ms: float
 

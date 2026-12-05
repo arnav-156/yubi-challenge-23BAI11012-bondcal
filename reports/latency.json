@@ -1,25 +1,37 @@
 {
   "cpu_count": 12,
-  "model_load_and_verify_ms": 51.7,
+  "model_load_and_verify_ms": 40.7,
+  "trees_per_booster": [
+    207,
+    242,
+    247,
+    248,
+    250
+  ],
   "engine_single_request_ms": {
-    "p50": 6.582,
-    "p95": 8.616,
-    "p99": 10.794
+    "p50": 7.676,
+    "p95": 11.149,
+    "p99": 13.808
   },
-  "engine_batch_1000_requests_ms": 71.7,
-  "engine_batch_1000_requests_with_shap_ms": 1331.4,
-  "engine_frame_1000_rows_no_shap_ms": 41.9,
+  "engine_single_request_explain_false_ms": {
+    "p50": 2.53,
+    "p95": 4.251,
+    "p99": 5.362
+  },
+  "engine_batch_1000_requests_ms": 84.0,
+  "engine_batch_1000_requests_with_shap_ms": 1291.8,
+  "engine_frame_1000_rows_no_shap_ms": 43.7,
   "http_single_sequential_ms": {
-    "p50": 10.485,
-    "p95": 12.677,
-    "p99": 15.341
+    "p50": 10.977,
+    "p95": 14.977,
+    "p99": 17.717
   },
   "http_concurrency_8_ms": {
-    "p50": 48.157,
-    "p95": 100.742,
-    "p99": 121.619
+    "p50": 47.311,
+    "p95": 65.041,
+    "p99": 97.35
   },
-  "http_concurrency_8_rps": 145.9,
-  "http_batch_1000_ms": 230.4,
+  "http_concurrency_8_rps": 162.1,
+  "http_batch_1000_ms": 227.1,
   "note": "in-process TestClient, no network; HTTP single includes validation, TreeSHAP, SQLite audit"
 }

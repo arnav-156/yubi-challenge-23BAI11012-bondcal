@@ -41,6 +41,12 @@ FEATURE_NAMES: list[str] = [
     "res_last_dealer",
     "res_last_buy",
     "res_last_sell",
+    # fixed-income transforms: a price residual means more spread on a short bond than a long one
+    "ytm_ref",
+    "mod_duration",
+    "spread_last_bp",
+    "spread_same_type_bp",
+    "ref_vol",
 ]
 
 FEATURE_INDEX = {name: i for i, name in enumerate(FEATURE_NAMES)}

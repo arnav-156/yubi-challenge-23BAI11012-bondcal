@@ -1,4 +1,10 @@
-"""Mondrian (per liquidity tier) CQR calibration with a small-tier merge rule."""
+"""Mondrian CQR calibration with a small-group merge rule. Cells: liquidity tiers T0..T3 for
+in-distribution rows, plus one cell for out-of-distribution rows (decision D41).
+
+Normalized scores (decision D38): s = max(q_lo - y, y - q_hi) / max(q_hi - q_lo, SCALE_FLOOR), and the
+interval is [q_lo - q_hat * w, q_hi + q_hat * w] with w the row's raw width. The correction then
+scales with the model's own uncertainty instead of being one constant per tier, which equalises
+coverage across narrow and wide quotes. Still split conformal: the score is a fixed function."""
 
 from __future__ import annotations
 
@@ -8,18 +14,22 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from bondcal.conformal.cqr import conformal_quantile, conformity_scores
-from bondcal.features.tiers import LIQUIDITY_ORDER
 
 N_TIERS = 4
+OOD_CELL = 4  # rows with any feature outside the training range are calibrated on their own
+N_CELLS = 5
+# Merge order: T0 (no history) sits next to the least liquid tier (D22), OOD next to T0.
+MERGE_ORDER = (1, 2, 3, 0, OOD_CELL)
+SCALE_FLOOR = 0.02  # price points; fixed (not fitted) so the score stays data-independent
 
 
 def merge_groups(counts: np.ndarray, min_n: int) -> list[tuple[int, ...]]:
-    """Merge tiers (in liquidity order) until every group has >= min_n calibration rows.
+    """Merge cells (in MERGE_ORDER) until every group has >= min_n calibration rows.
 
     The smallest under-filled group is merged with its smaller neighbour. With one group left,
     no further merging is possible (the engine then abstains if a quantile index exceeds n).
     """
-    groups = [(t,) for t in LIQUIDITY_ORDER]
+    groups = [(t,) for t in MERGE_ORDER if t < len(counts)]
     size = lambda g: int(sum(counts[t] for t in g))  # noqa: E731
     while len(groups) > 1:
         small = [i for i, g in enumerate(groups) if size(g) < min_n]
@@ -36,10 +46,11 @@ def merge_groups(counts: np.ndarray, min_n: int) -> list[tuple[int, ...]]:
 @dataclass
 class MondrianCalibrator:
     levels: tuple[float, ...]
-    group_of_tier: np.ndarray  # (4,) group index per tier
+    group_of_tier: np.ndarray  # group index per cell (5 cells; 4 in artifacts before D41)
     scores: dict[tuple[float, int], np.ndarray]  # (level, group) -> sorted scores
-    tier_counts: np.ndarray  # (4,) calibration rows per raw tier
+    tier_counts: np.ndarray  # calibration rows per cell
     min_n: int = 200
+    normalized: bool = False
     _cache: dict = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -49,21 +60,35 @@ class MondrianCalibrator:
         y: np.ndarray,
         tiers: np.ndarray,
         min_n: int = 200,
+        normalized: bool = False,
     ) -> MondrianCalibrator:
-        """pairs: level -> (q_lo, q_hi) residual predictions on calibration rows."""
+        """pairs: level -> (q_lo, q_hi) residual predictions on calibration rows; tiers: the cell
+        of each row (see cells())."""
         levels = tuple(sorted(pairs))
-        counts = np.bincount(tiers, minlength=N_TIERS)
+        counts = np.bincount(tiers, minlength=N_CELLS)
         need = max(min_n, max(math.ceil(1.0 / (1.0 - lv)) for lv in levels))
         groups = merge_groups(counts, need)
-        group_of_tier = np.zeros(N_TIERS, dtype=np.int64)
+        group_of_tier = np.zeros(N_CELLS, dtype=np.int64)
         for gi, g in enumerate(groups):
             group_of_tier[list(g)] = gi
         scores = {}
         for lv in levels:
-            s = conformity_scores(pairs[lv][0], pairs[lv][1], y)
+            q_lo, q_hi = pairs[lv]
+            s = conformity_scores(q_lo, q_hi, y) / _scale(normalized, q_lo, q_hi)
             for gi in range(len(groups)):
                 scores[(lv, gi)] = np.sort(s[group_of_tier[tiers] == gi])
-        return cls(levels, group_of_tier, scores, counts, min_n)
+        return cls(levels, group_of_tier, scores, counts, min_n, normalized)
+
+    def scale(self, q_lo: np.ndarray, q_hi: np.ndarray) -> np.ndarray:
+        """Multiplier of q_hat per row: the raw interval width (normalized) or 1 (additive)."""
+        return _scale(self.normalized, q_lo, q_hi)
+
+    def cells(self, tiers: np.ndarray, ood: np.ndarray) -> np.ndarray:
+        """Calibration cell per row: OOD_CELL for OOD rows, else the liquidity tier. Artifacts
+        from before D41 have no OOD cell and keep the tier."""
+        if self.group_of_tier.size <= OOD_CELL:
+            return np.asarray(tiers)
+        return np.where(ood, OOD_CELL, tiers)
 
     def is_merged(self, tier: int) -> bool:
         return int(np.sum(self.group_of_tier == self.group_of_tier[tier])) > 1
@@ -88,6 +113,7 @@ class MondrianCalibrator:
             "group_of_tier": self.group_of_tier,
             "tier_counts": self.tier_counts,
             "min_n": np.asarray([self.min_n]),
+            "normalized": np.asarray([self.normalized]),
         }
         for (lv, gi), s in self.scores.items():
             out[f"scores_{lv}_{gi}"] = s
@@ -98,4 +124,10 @@ class MondrianCalibrator:
         levels = tuple(float(x) for x in a["levels"])
         g = a["group_of_tier"].astype(np.int64)
         scores = {(lv, gi): a[f"scores_{lv}_{gi}"] for lv in levels for gi in range(int(g.max()) + 1)}
-        return cls(levels, g, scores, a["tier_counts"], int(a["min_n"][0]))
+        norm = bool(a["normalized"][0]) if "normalized" in a else False  # older artifacts: additive
+        return cls(levels, g, scores, a["tier_counts"], int(a["min_n"][0]), norm)
+
+
+def _scale(normalized: bool, q_lo: np.ndarray, q_hi: np.ndarray) -> np.ndarray:
+    q_lo, q_hi = np.asarray(q_lo, float), np.asarray(q_hi, float)
+    return np.maximum(q_hi - q_lo, SCALE_FLOOR) if normalized else np.ones_like(q_lo)

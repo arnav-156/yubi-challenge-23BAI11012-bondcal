@@ -15,6 +15,7 @@ import numpy as np
 
 from bondcal.conformal.mondrian import MondrianCalibrator
 from bondcal.errors import ArtifactTampered, ModelNotReady
+from bondcal.features.names import FEATURE_NAMES
 from bondcal.models.quantile_gbm import QUANTILES
 
 CARD = "card.json"
@@ -84,6 +85,8 @@ def load_artifacts(art_dir: Path) -> Artifacts:
     if not card_path.exists():
         raise ModelNotReady(f"no model card at {card_path}")
     card = json.loads(card_path.read_text(encoding="utf-8"))
+    if card.get("feature_names") != FEATURE_NAMES:
+        raise ModelNotReady("model was trained on a different feature set; retrain (bondcal run-all)")
     for name, expected in card["files"].items():
         path = art_dir / name
         if not path.exists() or sha256_file(path) != expected:

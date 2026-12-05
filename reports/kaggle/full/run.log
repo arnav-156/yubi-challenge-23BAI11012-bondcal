@@ -1,17 +1,21 @@
-{"ts": "2026-12-05T16:07:42Z", "level": "INFO", "logger": "bondcal.cli", "msg": "data: 762296 rows valid, 0 rejected", "request_id": null}
-{"ts": "2026-12-05T16:10:44Z", "level": "INFO", "logger": "bondcal.cli", "msg": "model 6614ab111a0a trained", "request_id": null}
+{"ts": "2026-12-05T18:11:21Z", "level": "INFO", "logger": "bondcal.cli", "msg": "data: 762296 rows valid, 0 rejected", "request_id": null}
+{"ts": "2026-12-05T18:15:06Z", "level": "INFO", "logger": "bondcal.cli", "msg": "model 30f9f33b804d trained", "request_id": null}
 
-model 6614ab111a0a  test rows 134828  (747 unseen bonds)
-wMAE  model 0.6986  | last_trade 1.1203  reference 1.1209  reference_plus_last_residual 1.1589  reference_plus_decayed_residual 1.1310
-lift vs best baseline (last_trade): 37.64%
+model 30f9f33b804d  test rows 134828  (747 unseen bonds)
+wMAE  model 0.6934  | last_trade 1.1203  reference 1.1209  reference_plus_last_residual 1.1589  reference_plus_decayed_residual 1.1310
+lift vs best baseline (last_trade): 38.10%
 coverage (tier@level: empirical [band]):
-  all@0.8: 0.794 [0.791, 0.830] n=134828 median width 1.001
-   T1@0.8: 0.795 [0.788, 0.830] n=43570 median width 0.528
-   T2@0.8: 0.790 [0.786, 0.830] n=41171 median width 0.992
-   T3@0.8: 0.795 [0.788, 0.830] n=50087 median width 1.461
-  all@0.95: 0.947 [0.945, 0.980] n=134828 median width 1.808
-   T1@0.95: 0.948 [0.944, 0.980] n=43570 median width 1.109
-   T2@0.95: 0.946 [0.943, 0.980] n=41171 median width 1.825
-   T3@0.95: 0.947 [0.943, 0.980] n=50087 median width 2.571
+  all@0.8: 0.795 [0.792, 0.830] n=134828 median width 1.005
+   T1@0.8: 0.795 [0.786, 0.830] n=43570 median width 0.536
+   T2@0.8: 0.790 [0.788, 0.830] n=41171 median width 0.993
+   T3@0.8: 0.800 [0.790, 0.830] n=50087 median width 1.491
+  all@0.95: 0.948 [0.946, 0.980] n=134828 median width 1.794
+   T1@0.95: 0.950 [0.945, 0.980] n=43570 median width 1.098
+   T2@0.95: 0.944 [0.943, 0.980] n=41171 median width 1.803
+   T3@0.95: 0.948 [0.944, 0.980] n=50087 median width 2.578
 invariants: 1_coverage_within_band=PASS, 2_order=PASS, 3_positive_finite_or_abstained=PASS, 4_no_lookahead=PASS, 5_train_serving_parity=PASS, 7_batch_independence=PASS
-total 212.26s -> ALL PASS
+total 272.11s -> ALL PASS
+
+real	4m41.313s
+user	0m0.000s
+sys	0m0.015s
