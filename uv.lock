@@ -78,7 +78,7 @@ dev = [
     { name = "httpx", specifier = "==0.29.0" },
     { name = "hypothesis", specifier = "==6.170.28" },
     { name = "pytest", specifier = "==9.2.0" },
-    { name = "ruff", specifier = ">=0.17,<0.18" },
+    { name = "ruff", specifier = "==0.17.6" },
 ]
 
 [[package]]

@@ -133,7 +133,8 @@ Plot: [reports/drift.png](reports/drift.png).
 | HTTP `/v1/price` incl. validation and audit insert: p50 / p95 | 11.0 / 15.0 ms | — |
 | HTTP `/v1/price/batch`, 1,000 items | 227 ms | — |
 | `bondcal run-all` (native / in Docker) | 16 s / 29 s | — |
-| `make run` from cold, no layer cache (Docker Desktop on Windows) | ≈ 2 min 40 s | ≤ 3 min |
+| `make run` from cold on a fresh GitHub runner (no layer cache; CI `docker` job) | 44 s | ≤ 3 min |
+| Same, Docker Desktop on Windows over a slow home link (bound by the ~93 MB wheel download) | 3 min 27 s | — |
 | Image size | 564 MB | — |
 
 About 4 ms of every single quote is TreeSHAP; the 43 features and the yield solve add about 1 ms. The real-data model is much larger. Its latency, and the `?explain=false` option, are covered in [MODEL_EVALUATION.md](MODEL_EVALUATION.md).

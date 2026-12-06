@@ -23,11 +23,11 @@ dev = [
     "pytest==9.2.0",
     "hypothesis==6.170.28",
     "httpx==0.29.0",
-    "ruff>=0.17,<0.18",
+    "ruff==0.17.6",
 ]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
