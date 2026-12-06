@@ -1,8 +1,24 @@
 # bondcal: illiquid bond valuation with calibrated uncertainty
 
+> **At a glance**
+> - **Intervals that are checked, not assumed.** On 747 real bonds the model never saw, the 80% / 95%
+>   intervals cover 0.796 / 0.948 of trades, inside the acceptance band in every liquidity tier.
+>   The guarantee comes from conformal calibration, not from trusting the model.
+> - **38% more accurate than the best rule-based quote** (weighted MAE 0.693 vs 1.120 for the
+>   last trade), with significance tested by a paired bond bootstrap.
+> - **Every quote says how far to trust it.** An evidence grade (strong / moderate / weak) with 6.5×
+>   the error from strong to weak, fair yield, spread, duration, DV01 and the top drivers.
+> - **It refuses to guess.** If calibration cannot back an interval, it abstains with a reason.
+>   Inputs outside the training range are flagged and graded weak.
+> - **One command:** `make run` builds and runs the full pipeline and its invariant checks in
+>   44 s on a clean CI runner.
+
+![bondcal UI pricing an illiquid (T3) bond with the real-data model](docs/img/ui_quote.png)
+
 Most bonds trade rarely, but a desk still has to quote them. bondcal returns a **fair price plus
-80% and 95% intervals with a finite-sample coverage guarantee held separately for each liquidity
-tier**. It also returns OOD and abstain flags, and per-prediction attributions.
+80% and 95% intervals with a finite-sample coverage guarantee held within each calibration cell**
+(liquidity tier × interval-width decile, plus an out-of-distribution cell). It also returns OOD
+and abstain flags, and per-prediction attributions.
 
 - **Model:** five LightGBM quantile boosters predict the *residual over a reference (curve) price*.
 - **Calibration:** in-house **normalized Mondrian conformalized quantile regression**. Cells are
